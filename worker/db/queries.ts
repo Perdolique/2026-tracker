@@ -1,6 +1,6 @@
 import { drizzle } from 'drizzle-orm/d1'
 import { eq } from 'drizzle-orm'
-import { tasks, dailyCompletions, users, sessions } from './schema'
+import { users, sessions } from './schema'
 
 // Re-export task queries
 export {
@@ -18,7 +18,7 @@ export {
 export type Database = ReturnType<typeof createDatabase>
 
 export function createDatabase(d1: D1Database) {
-  return drizzle(d1, { schema: { tasks, dailyCompletions, users, sessions } })
+  return drizzle(d1)
 }
 
 // =============================================================================

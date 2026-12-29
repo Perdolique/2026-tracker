@@ -10,7 +10,7 @@ import {
   type Task,
 } from '../task'
 
-describe('Task Types', () => {
+describe('task types', () => {
   it('should create a valid DailyTask', () => {
     const dailyTask: DailyTask = {
       id: '1',
@@ -87,12 +87,14 @@ describe(getCurrentDate, () => {
 
   it('should return date in YYYY-MM-DD format', () => {
     vi.setSystemTime(new Date('2026-03-15T12:30:00.000Z'))
+
     expect(getCurrentDate()).toBe('2026-03-15')
   })
 
   it('should use UTC timezone', () => {
     // 23:30 UTC on March 15 = still March 15 in UTC
     vi.setSystemTime(new Date('2026-03-15T23:30:00.000Z'))
+
     expect(getCurrentDate()).toBe('2026-03-15')
   })
 })
@@ -119,7 +121,7 @@ describe(isDailyTaskCompletedToday, () => {
       checkInEnabled: true,
     }
 
-    expect(isDailyTaskCompletedToday(task)).toBeTruthy()
+    expect(isDailyTaskCompletedToday(task)).toBe(true)
   })
 
   it('should return false when task does not have today in completedDates', () => {
@@ -134,7 +136,7 @@ describe(isDailyTaskCompletedToday, () => {
       checkInEnabled: true,
     }
 
-    expect(isDailyTaskCompletedToday(task)).toBeFalsy()
+    expect(isDailyTaskCompletedToday(task)).toBe(false)
   })
 
   it('should return false when completedDates is empty', () => {
@@ -149,7 +151,7 @@ describe(isDailyTaskCompletedToday, () => {
       checkInEnabled: true,
     }
 
-    expect(isDailyTaskCompletedToday(task)).toBeFalsy()
+    expect(isDailyTaskCompletedToday(task)).toBe(false)
   })
 })
 
@@ -400,6 +402,7 @@ describe('getTaskProgress - division by zero edge cases', () => {
     ]
 
     const progress = getGlobalProgress(tasks)
+
     expect(progress).not.toBeNaN()
     // (100 + 100 + 50) / 3 = 250 / 3 ≈ 83.33
     expect(progress).toBeCloseTo(83.33, 2)

@@ -37,14 +37,14 @@ interface TaskContext {
 }
 
 export const taskRoutes = new Hono<TaskContext>()
-const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/u
 
 taskRoutes.use('*', async (context, next) => {
   const expectedOwner = context.req.header('X-Tracker-Owner')
   if (expectedOwner !== undefined && expectedOwner !== context.get('user')?.id) {
     return context.json({ error: 'Session changed' }, 401)
   }
-  await next()
+  return next()
 })
 
 // GET /api/tasks - Get all tasks
@@ -236,14 +236,7 @@ taskRoutes.delete('/:taskId/daily-completions/:date', async (context) => {
 
   const db = createDatabase(context.env.DB)
   const taskId = context.req.param('taskId')
-  const encodedDate = context.req.param('date')
-
-  let date = ''
-  try {
-    date = decodeURIComponent(encodedDate)
-  } catch {
-    return context.json({ error: 'Invalid date' }, 400)
-  }
+  const date = context.req.param('date')
 
   const hasValidDateFormat = ISO_DATE_PATTERN.test(date)
   if (!hasValidDateFormat) {

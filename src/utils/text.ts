@@ -2,7 +2,7 @@
  * Regex pattern that matches 3 or more consecutive newlines.
  * Used to normalize text by collapsing excessive newlines into maximum 1 empty line (2 newlines total).
  */
-export const EXCESSIVE_NEWLINES_REGEX = /\n{3,}/g
+export const EXCESSIVE_NEWLINES_REGEX = /\n{3,}/gu
 
 /**
  * Normalizes description text:

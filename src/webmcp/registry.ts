@@ -15,8 +15,8 @@ interface RegistrationOptions {
 }
 
 interface Registry {
-  registerTool(tool: object, options: RegistrationOptions): Promise<void> | void
-  waitForToolsUntil?(ready: Promise<unknown>): void
+  registerTool: (tool: object, options: RegistrationOptions) => Promise<void> | void
+  waitForToolsUntil?: (ready: Promise<unknown>) => void
 }
 
 interface ToolWindow extends Window {

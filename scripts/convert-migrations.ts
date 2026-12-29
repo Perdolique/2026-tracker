@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* eslint-disable eslint/no-console -- CLI script needs console output */
+/* oxlint-disable eslint/no-console -- CLI script needs console output */
 
 /**
  * Convert Drizzle migrations to Wrangler D1 format
@@ -23,28 +23,24 @@ const existingMigrations = existsSync(WRANGLER_MIGRATIONS_DIR)
   ? readdirSync(WRANGLER_MIGRATIONS_DIR).filter(file => file.endsWith('.sql'))
   : []
 
-const getNextNumber = () => {
+function getNextNumber() {
   if (existingMigrations.length === 0) {return 1}
-  const numbers = existingMigrations.map(file => Number.parseInt(file.split('_')[0], 10))
+  const numbers = existingMigrations.map(file => {
+    const [prefix] = file.split('_')
+    return Number(prefix)
+  })
   return Math.max(...numbers) + 1
 }
 
 // Find drizzle migration folders (TIMESTAMP_NAME format)
 const drizzleFolders = readdirSync(DRIZZLE_DIR)
-  .filter(folder => {
-    try {
-      const stat = readdirSync(join(DRIZZLE_DIR, folder))
-      return /^\d{14}_/.test(folder) && stat.includes('migration.sql')
-    } catch {
-      return false
-    }
-  })
+  .filter(folder => /^\d{14}_/u.test(folder))
   .toSorted()
 
 // Track which drizzle migrations already converted
 const convertedFile = join(WRANGLER_MIGRATIONS_DIR, '.converted')
 const converted = existsSync(convertedFile)
-  ? new Set(readFileSync(convertedFile, 'utf8').split('\n').filter(Boolean))
+  ? new Set(readFileSync(convertedFile, 'utf8').split(/\r?\n/u).filter(Boolean))
   : new Set()
 
 let nextNum = getNextNumber()
@@ -57,12 +53,12 @@ for (const folder of drizzleFolders) {
     const sqlPath = join(DRIZZLE_DIR, folder, 'migration.sql')
     if (existsSync(sqlPath)) {
       // Extract name from folder (remove timestamp)
-      const name = folder.replace(/^\d{14}_/, '').replaceAll('_', '-')
+      const name = folder.replace(/^\d{14}_/u, '').replaceAll('_', '-')
       const wranglerName = `${String(nextNum).padStart(4, '0')}_${name}.sql`
 
       // Read and clean SQL (remove drizzle markers)
       let sql = readFileSync(sqlPath, 'utf8')
-      sql = sql.replaceAll(/--> statement-breakpoint\n?/g, '\n')
+      sql = sql.replaceAll(/--> statement-breakpoint\n?/gu, '\n')
 
       writeFileSync(join(WRANGLER_MIGRATIONS_DIR, wranglerName), sql)
       console.log(`✓ ${folder} → ${wranglerName}`)

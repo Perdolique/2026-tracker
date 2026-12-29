@@ -17,7 +17,6 @@ import {
 } from '@/test-utils/api-mocks'
 
 import { createTestI18n } from '@/test-utils/i18n'
-import { delay, waitFor } from '@/test-utils/delay'
 
 function createTestRouter() {
   return createRouter({
@@ -29,22 +28,25 @@ function createTestRouter() {
   })
 }
 
-describe('AddTaskView - Browser Tests', () => {
+describe('addTaskView', () => {
   beforeAll(async () => {
     // Mock system time to TEST_DATE at 12:00 UTC to avoid timezone issues
     vi.setSystemTime(new Date(`${TEST_DATE}T12:00:00.000Z`))
     await startMockServer()
   })
 
-  afterAll(() => {
-    stopMockServer()
-    vi.useRealTimers()
-  })
-
   beforeEach(() => {
     resetMockStorage()
     resetTaskIdCounter()
     setActivePinia(createPinia())
+  })
+
+  afterAll(async () => {
+    try {
+      await stopMockServer()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('should create a daily task', async () => {
@@ -57,61 +59,38 @@ describe('AddTaskView - Browser Tests', () => {
     await router.push('/add')
     await router.isReady()
 
-    const screen = render(AddTaskView, {
+    const screen = await render(AddTaskView, {
       global: {
         plugins: [router, pinia, i18n],
       },
     })
 
-    // Wait for form to load
-    await waitFor(() => {
-      try {
-        screen.getByLabelText(/^Title$/i)
-        return true
-      } catch {
-        return false
-      }
-    })
+    await expect.element(screen.getByLabelText(/^Title$/iu)).toBeVisible()
 
-    // Fill title
-    const titleInput = screen.getByLabelText(/^Title$/i)
+    const titleInput = screen.getByLabelText(/^Title$/iu)
     await titleInput.fill('Run every day')
 
-    // Select "Days" type (daily)
     const dailyButton = screen.getByText('Days', { exact: true })
     await dailyButton.click()
 
-    // Enter target days
-    await waitFor(() => {
-      try {
-        screen.getByLabelText(/Target number of days/i)
-        return true
-      } catch {
-        return false
-      }
-    })
+    await expect.element(screen.getByLabelText(/Target number of days/iu)).toBeVisible()
 
-    const daysInput = screen.getByLabelText(/Target number of days/i)
+    const daysInput = screen.getByLabelText(/Target number of days/iu)
     await daysInput.fill('300')
 
-    // Click create button
-    const submitButton = screen.getByText(/Create/i)
+    const submitButton = screen.getByText(/Create/iu)
     await submitButton.click()
 
-    // Wait for task creation
-    await waitFor(() => {
-      const tasks = getMockTasksStorage()
-      return tasks.length === 1
-    })
+    await expect.poll(getMockTasksStorage, { timeout: 2000 }).toHaveLength(1)
 
     const tasks = getMockTasksStorage()
-    expect(tasks.length).toBe(1)
 
     const createdTask = tasks.find((taskItem) => isDailyTask(taskItem))
+
     expect(createdTask?.title).toBe('Run every day')
     expect(createdTask?.type).toBe('daily')
     expect(createdTask?.targetDays).toBe(300)
-    expect(createdTask?.completedDates).toEqual([])
+    expect(createdTask?.completedDates).toStrictEqual([])
   })
 
   it('should create a progress task', async () => {
@@ -124,59 +103,37 @@ describe('AddTaskView - Browser Tests', () => {
     await router.push('/add')
     await router.isReady()
 
-    const screen = render(AddTaskView, {
+    const screen = await render(AddTaskView, {
       global: {
         plugins: [router, pinia, i18n],
       },
     })
 
-    await waitFor(() => {
-      try {
-        screen.getByLabelText(/^Title$/i)
-        return true
-      } catch {
-        return false
-      }
-    })
+    await expect.element(screen.getByLabelText(/^Title$/iu)).toBeVisible()
 
-    // Fill title
-    const titleInput = screen.getByLabelText(/^Title$/i)
+    const titleInput = screen.getByLabelText(/^Title$/iu)
     await titleInput.fill('Walk a million steps')
 
-    // Select "Progress" type
     const progressButton = screen.getByText('Progress')
     await progressButton.click()
 
-    // Enter target value and unit
-    await waitFor(() => {
-      try {
-        screen.getByLabelText(/Target value/i)
-        return true
-      } catch {
-        return false
-      }
-    })
+    await expect.element(screen.getByLabelText(/Target value/iu)).toBeVisible()
 
-    const targetInput = screen.getByLabelText(/Target value/i)
+    const targetInput = screen.getByLabelText(/Target value/iu)
     await targetInput.fill('1000000')
 
-    const unitInput = screen.getByLabelText(/Unit of measurement/i)
+    const unitInput = screen.getByLabelText(/Unit of measurement/iu)
     await unitInput.fill('steps')
 
-    // Click create button
-    const submitButton = screen.getByText(/Create/i)
+    const submitButton = screen.getByText(/Create/iu)
     await submitButton.click()
 
-    // Wait for task creation
-    await waitFor(() => {
-      const tasks = getMockTasksStorage()
-      return tasks.length === 1
-    })
+    await expect.poll(getMockTasksStorage, { timeout: 2000 }).toHaveLength(1)
 
     const tasks = getMockTasksStorage()
-    expect(tasks.length).toBe(1)
 
     const progressTasks = tasks.find((taskItem) => isProgressTask(taskItem))
+
     expect(progressTasks?.title).toBe('Walk a million steps')
     expect(progressTasks?.type).toBe('progress')
     expect(progressTasks?.targetValue).toBe(1_000_000)
@@ -194,42 +151,26 @@ describe('AddTaskView - Browser Tests', () => {
     await router.push('/add')
     await router.isReady()
 
-    const screen = render(AddTaskView, {
+    const screen = await render(AddTaskView, {
       global: {
         plugins: [router, pinia, i18n],
       },
     })
 
-    await waitFor(() => {
-      try {
-        screen.getByLabelText(/^Title$/i)
-        return true
-      } catch {
-        return false
-      }
-    })
+    await expect.element(screen.getByLabelText(/^Title$/iu)).toBeVisible()
 
-    // Fill title
-    const titleInput = screen.getByLabelText(/^Title$/i)
+    const titleInput = screen.getByLabelText(/^Title$/iu)
     await titleInput.fill('Buy a bicycle')
 
-    // Select "One-time" type
     const oneTimeButton = screen.getByText('One-time')
     await oneTimeButton.click()
 
-    // Click create button
-    const submitButton = screen.getByText(/Create/i)
+    const submitButton = screen.getByText(/Create/iu)
     await submitButton.click()
 
-    // Wait for task creation
-    await waitFor(() => {
-      const tasks = getMockTasksStorage()
-      return tasks.length === 1
-    })
+    await expect.poll(getMockTasksStorage, { timeout: 2000 }).toHaveLength(1)
 
     const tasks = getMockTasksStorage()
-
-    expect(tasks.length).toBe(1)
 
     const oneTimeTask = tasks.find((taskItem) => isOneTimeTask(taskItem))
 
@@ -238,7 +179,7 @@ describe('AddTaskView - Browser Tests', () => {
     expect(oneTimeTask?.completedAt).toBeUndefined()
   })
 
-  it('should not create task without title', async () => {
+  it('disables creation without a title', async () => {
     setMockTasks([])
 
     const router = createTestRouter()
@@ -248,32 +189,17 @@ describe('AddTaskView - Browser Tests', () => {
     await router.push('/add')
     await router.isReady()
 
-    const screen = render(AddTaskView, {
+    const screen = await render(AddTaskView, {
       global: {
         plugins: [router, pinia, i18n],
       },
     })
 
-    await waitFor(() => {
-      try {
-        screen.getByLabelText(/^Title$/i)
-        return true
-      } catch {
-        return false
-      }
-    })
+    await expect.element(screen.getByLabelText(/^Title$/iu)).toBeVisible()
 
-    // Don't fill title, just select type
     const oneTimeButton = screen.getByText('One-time')
     await oneTimeButton.click()
 
-    // Don't click since button should be disabled. Just verify task wasn't created
-
-    // Give time for potential creation
-    await delay(200)
-
-    // Verify task wasn't created
-    const tasks = getMockTasksStorage()
-    expect(tasks.length).toBe(0)
+    await expect.element(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
   })
 })

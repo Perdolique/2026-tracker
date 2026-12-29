@@ -31,5 +31,6 @@ dev-dist
 *.sln
 *.sw?
 
-# Test screenshots
+# Vitest artifacts
+.vitest/
 **/__screenshots__/

@@ -1,4 +1,5 @@
-import { http, HttpResponse, type RequestHandler, type PathParams } from 'msw'
+import type { RequestHandler, PathParams } from 'msw'
+import { http, HttpResponse } from 'msw/http'
 import { setupWorker } from 'msw/browser'
 import type { Task, DailyTask, ProgressTask, OneTimeTask, CreateTaskData } from '@/models/task'
 
@@ -25,7 +26,7 @@ export function setMockTasks(tasks: Task[]): void {
 
 // --- ID генератор ---
 let taskIdCounter = 0
-const DAILY_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+const DAILY_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/u
 
 interface UpdateTaskRequest {
   id: string
@@ -301,7 +302,7 @@ export const handlers = [
     const { taskId: taskIdParam, date: rawDateParam } = params
     const taskId = Array.isArray(taskIdParam) ? (taskIdParam[0] ?? '') : (taskIdParam ?? '')
     const rawDate = Array.isArray(rawDateParam) ? rawDateParam[0] : rawDateParam
-    const date = rawDate === undefined ? '' : decodeURIComponent(rawDate)
+    const date = rawDate ?? ''
     const task = mockTasksStorage.find(taskItem => taskItem.id === taskId)
 
     if (task?.type !== 'daily') {
@@ -344,14 +345,14 @@ export async function startMockServer(...additionalHandlers: RequestHandler[]): 
   worker = setupWorker(...additionalHandlers, ...handlers)
 
   await worker.start({
-    onUnhandledRequest: 'bypass', // Пропускаем необработанные запросы (для статики и т.д.)
+    onUnhandledFrame: 'bypass', // Пропускаем необработанные запросы (для статики и т.д.)
     quiet: true, // Не спамим в консоль
   })
 }
 
-export function stopMockServer() {
+export async function stopMockServer() {
   if (worker) {
-    worker.stop()
+    await worker.stop()
     worker = null
   }
 }

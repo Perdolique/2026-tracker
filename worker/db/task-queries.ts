@@ -1,5 +1,5 @@
 import { eq, and, inArray, sql } from 'drizzle-orm'
-import { tasks, dailyCompletions, progressCompletions, type TaskRow, type TaskType } from './schema'
+import { tasks, dailyCompletions, progressCompletions, type TaskRow } from './schema'
 import type { Task, DailyTask, ProgressTask, OneTimeTask, CreateTaskData } from '../../src/models/task'
 import type { Database } from './queries'
 
@@ -142,7 +142,7 @@ export async function createTask(db: Database, userId: string, data: CreateTaskD
     userId,
     title: data.title,
     description: data.description ?? null,
-    type: data.type as TaskType,
+    type: data.type,
     createdAt: now,
     updatedAt: now,
     checkInEnabled: data.checkInEnabled ?? false,
@@ -219,10 +219,9 @@ export async function updateTask(db: Database, userId: string, task: Task): Prom
 
   const ownershipCondition = and(eq(tasks.id, task.id), eq(tasks.userId, userId))
 
-  let result: D1Result | null = null
   switch (task.type) {
     case 'daily': {
-      result = await db
+      const result = await db
         .update(tasks)
         .set({
           ...baseUpdate,
@@ -240,7 +239,7 @@ export async function updateTask(db: Database, userId: string, task: Task): Prom
     case 'progress': {
       // Don't sync completedValues - they are managed by separate delete endpoint
       // Only update task metadata
-      result = await db
+      const result = await db
         .update(tasks)
         .set({
           ...baseUpdate,
@@ -257,7 +256,7 @@ export async function updateTask(db: Database, userId: string, task: Task): Prom
     }
 
     case 'one-time': {
-      result = await db
+      const result = await db
         .update(tasks)
         .set({
           ...baseUpdate,
