@@ -1,6 +1,6 @@
 <template>
   <div :class="$style.app">
-    <ErrorBanner :message="taskStore.error" @dismiss="taskStore.clearError()" />
+    <ErrorBanner :message="taskError" @dismiss="taskStore.clearError()" />
 
     <main :class="$style.main">
       <div :class="$style.content">
@@ -13,12 +13,16 @@
 </template>
 
 <script setup lang="ts">
+  import { computed } from 'vue'
+  import { useI18n } from 'vue-i18n'
   import { RouterView } from 'vue-router'
   import { useTaskStore } from '@/stores/task-store'
   import ErrorBanner from '@/components/ErrorBanner.vue'
   import AppFooter from '@/components/AppFooter.vue'
 
   const taskStore = useTaskStore()
+  const { t: translate } = useI18n()
+  const taskError = computed(() => taskStore.error ? translate(taskStore.error) : null)
 </script>
 
 <style module>

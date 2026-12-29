@@ -29,6 +29,12 @@ export const useAuthStore = defineStore('auth', () => {
     return `${globalThis.location.origin}/user/${user.value.id}`
   })
 
+  function reportError(error: unknown, message: string) {
+    // oxlint-disable-next-line no-console
+    console.error(message, error)
+    errorMessage.value = message
+  }
+
   async function fetchMe(): Promise<void> {
     const isInitialLoad = !hasFetched.value
     if (isInitialLoad) {
@@ -39,7 +45,7 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       user.value = await authApi.getMe()
     } catch (error) {
-      errorMessage.value = error instanceof Error ? error.message : 'Failed to fetch user'
+      reportError(error, 'Failed to fetch user')
       user.value = null
     } finally {
       hasFetched.value = true
@@ -57,7 +63,7 @@ export const useAuthStore = defineStore('auth', () => {
       await authApi.logout()
       user.value = null
     } catch (error) {
-      errorMessage.value = error instanceof Error ? error.message : 'Failed to logout'
+      reportError(error, 'Failed to logout')
     } finally {
       isLoading.value = false
     }
@@ -72,7 +78,7 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       user.value = await authApi.updateUser({ isPublic })
     } catch (error) {
-      errorMessage.value = error instanceof Error ? error.message : 'Failed to update settings'
+      reportError(error, 'Failed to update settings')
     } finally {
       isLoading.value = false
     }
@@ -86,8 +92,8 @@ export const useAuthStore = defineStore('auth', () => {
     if (user.value) {
       try {
         user.value = await authApi.updateUser({ language })
-      } catch {
-        // Silently fail API call, localStorage already saved
+      } catch (error) {
+        reportError(error, 'Failed to save language')
       }
     }
   }

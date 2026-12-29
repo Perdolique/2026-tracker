@@ -1,6 +1,7 @@
 const enLocale = {
   common: {
     loading: 'Loading...',
+    retry: 'Try again',
     back: '← Back',
     cancel: 'Cancel',
     close: 'Close',

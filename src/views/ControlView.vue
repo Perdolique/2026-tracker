@@ -8,13 +8,16 @@
       <h1 :class="$style.title">{{ $t('checkIn.pageTitle') }}</h1>
     </header>
 
-    <!-- Loading (only on first fetch) -->
-    <div v-if="!store.hasFetched" :class="$style.loading">
+    <div v-if="loading" :class="$style.loading">
       {{ $t('common.loading') }}
     </div>
 
+    <div v-else-if="loadFailed" :class="$style.empty">
+      <button :class="$style.homeBtn" @click="loadTasks">{{ $t('common.retry') }}</button>
+    </div>
+
     <!-- No tasks -->
-    <div v-else-if="!hasTasksForCheckIn && !isComplete" :class="$style.empty">
+    <div v-else-if="isEmpty" :class="$style.empty">
       <Icon icon="tabler:confetti" :class="$style.emptyIcon" />
       <p :class="$style.emptyText">{{ $t('checkIn.noTasks') }}</p>
       <button :class="$style.homeBtn" @click="goBack">
@@ -34,16 +37,18 @@
 
     <!-- Wizard -->
     <CheckInWizard
-      v-else
-      :tasks="tasksForCheckIn"
+      v-else-if="currentTask"
+      :key="currentTask.id"
+      :task="currentTask"
+      :step="step"
+      :total="total"
       :on-check-in="handleCheckIn"
-      @complete="handleComplete"
     />
   </div>
 </template>
 
 <script setup lang="ts">
-  import { onMounted, ref, computed } from 'vue'
+  import { computed, onMounted, ref } from 'vue'
   import { useRouter } from 'vue-router'
   import { Icon } from '@iconify/vue'
   import { useTaskStore } from '@/stores/task-store'
@@ -51,27 +56,34 @@
 
   const router = useRouter()
   const store = useTaskStore()
-  const isComplete = ref(false)
+  const loading = ref(true)
+  const loadFailed = ref(false)
+  const answered = ref(new Set<string>())
+  const remaining = computed(() => store.getTasksForCheckIn().filter(task => !answered.value.has(task.id)))
+  const currentTask = computed(() => remaining.value[0])
+  const step = computed(() => answered.value.size + 1)
+  const total = computed(() => answered.value.size + remaining.value.length)
+  const isEmpty = computed(() => total.value === 0)
+  const isComplete = computed(() => remaining.value.length === 0)
 
-  // Используем computed чтобы всегда получать актуальные данные из store
-  const tasksForCheckIn = computed(() => store.getTasksForCheckIn())
-
-  const hasTasksForCheckIn = computed(() => tasksForCheckIn.value.length > 0)
-
-  onMounted(async () => {
+  async function loadTasks() {
+    loading.value = true
     await store.fetchTasks()
-  })
+    loadFailed.value = !store.hasFetched
+    loading.value = false
+  }
+
+  onMounted(loadTasks)
 
   function goBack() {
     router.push({ name: 'home' })
   }
 
   async function handleCheckIn(taskId: string, completed: boolean, value?: number) {
-    await store.processCheckIn(taskId, completed, value)
-  }
-
-  function handleComplete() {
-    isComplete.value = true
+    const saved = await store.processCheckIn(taskId, completed, value)
+    if (saved) {
+      answered.value.add(taskId)
+    }
   }
 </script>
 

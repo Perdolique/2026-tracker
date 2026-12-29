@@ -73,6 +73,12 @@ export const useTaskStore = defineStore('tasks', () => {
     }
   }
 
+  function reportError(error: unknown, key: string) {
+    // oxlint-disable-next-line no-console
+    console.error(key, error)
+    errorMessage.value = key
+  }
+
   async function fetchTasks(): Promise<void> {
     // Only show loading indicator on first fetch (stale-while-revalidate)
     const isInitialLoad = !hasFetched.value
@@ -86,7 +92,7 @@ export const useTaskStore = defineStore('tasks', () => {
       // Clear error on successful refresh
       errorMessage.value = null
     } catch (error) {
-      errorMessage.value = error instanceof Error ? error.message : 'Failed to fetch tasks'
+      reportError(error, 'errors.fetchTasks')
     } finally {
       if (isInitialLoad) {
         isLoading.value = false
@@ -115,13 +121,13 @@ export const useTaskStore = defineStore('tasks', () => {
       if (options) {
         throw error
       }
-      errorMessage.value = error instanceof Error ? error.message : fallback
+      reportError(error, fallback)
       return null
     }
   }
 
   async function addTask(data: CreateTaskData, options?: taskApi.TaskRequest): Promise<Task | null> {
-    return saveTask(async () => taskApi.createTask(data, options), options, 'Failed to create task')
+    return saveTask(async () => taskApi.createTask(data, options), options, 'errors.createTask')
   }
 
   async function removeTask(taskId: string, options?: taskApi.TaskRequest): Promise<boolean> {
@@ -138,51 +144,40 @@ export const useTaskStore = defineStore('tasks', () => {
       if (options) {
         throw error
       }
-      errorMessage.value = error instanceof Error ? error.message : 'Failed to delete task'
+      reportError(error, 'errors.deleteTask')
       return false
     }
   }
 
   async function updateTask(task: Task, options?: taskApi.TaskRequest): Promise<Task | null> {
-    return saveTask(async () => taskApi.updateTask(task, options), options, 'Failed to update task')
+    return saveTask(async () => taskApi.updateTask(task, options), options, 'errors.updateTask')
   }
 
-  async function processCheckIn(
-    taskId: string,
-    completed: boolean,
-    value?: number
-  ): Promise<void> {
-    errorMessage.value = null
-    try {
-      const updatedTask = await taskApi.recordCheckIn(taskId, completed, value)
-
-      applyTask(updatedTask)
-    } catch (error) {
-      errorMessage.value = error instanceof Error ? error.message : 'Failed to process check-in'
-    }
+  async function processCheckIn(taskId: string, completed: boolean, value?: number) {
+    return saveTask(async () => taskApi.recordCheckIn(taskId, completed, value), undefined, 'errors.checkIn')
   }
 
   async function addDailyCompletionToTask(taskId: string, date: string, options?: taskApi.TaskRequest): Promise<Task | null> {
-    return saveTask(async () => taskApi.addDailyCompletion(taskId, date, options), options, 'Failed to add daily completion')
+    return saveTask(async () => taskApi.addDailyCompletion(taskId, date, options), options, 'errors.updateTask')
   }
 
   async function deleteDailyCompletionFromTask(taskId: string, date: string, options?: taskApi.TaskRequest): Promise<Task | null> {
-    return saveTask(async () => taskApi.deleteDailyCompletion(taskId, date, options), options, 'Failed to delete daily completion')
+    return saveTask(async () => taskApi.deleteDailyCompletion(taskId, date, options), options, 'errors.updateTask')
   }
 
   async function addProgressValueToTask(taskId: string, entry: taskApi.ProgressEntry, options?: taskApi.TaskRequest): Promise<Task | null> {
-    return saveTask(async () => taskApi.addProgressValue(taskId, entry, options), options, 'Failed to add progress value')
+    return saveTask(async () => taskApi.addProgressValue(taskId, entry, options), options, 'errors.updateTask')
   }
 
   async function updateProgressValue(
     update: taskApi.ProgressUpdate,
     options?: taskApi.TaskRequest,
   ): Promise<Task | null> {
-    return saveTask(async () => taskApi.updateProgressValue(update, options), options, 'Failed to update progress value')
+    return saveTask(async () => taskApi.updateProgressValue(update, options), options, 'errors.updateTask')
   }
 
   async function deleteProgressValueFromTask(taskId: string, completionId: number, options?: taskApi.TaskRequest): Promise<Task | null> {
-    return saveTask(async () => taskApi.deleteProgressCompletion(taskId, completionId, options), options, 'Failed to delete progress value')
+    return saveTask(async () => taskApi.deleteProgressCompletion(taskId, completionId, options), options, 'errors.updateTask')
   }
 
   function getTaskById(taskId: string): Task | undefined {

@@ -2,34 +2,34 @@
   <div :class="$style.wizard">
     <!-- Progress indicator -->
     <div :class="$style.stepIndicator">
-      <span>{{ currentIndex + 1 }} / {{ taskIds.length }}</span>
+      <span>{{ step }} / {{ total }}</span>
     </div>
 
     <!-- Task card -->
-    <TaskDetailsCard v-if="currentTask" :task="currentTask" />
+    <TaskDetailsCard :task="task" />
 
     <!-- Value input for progress tasks -->
-    <div v-if="showValueInput && currentTask && isProgressTask(currentTask)" :class="$style.valueInput">
+    <div v-if="progressTask" :class="$style.valueInput">
       <label :class="$style.valueLabel">
-        {{ $t('checkIn.howMuchToday', { unit: currentTask.unit }) }}
+        {{ $t('checkIn.howMuchToday', { unit: progressTask.unit }) }}
       </label>
       <input
         v-model.number="inputValue"
         :class="$style.input"
         type="number"
         min="0"
-        :placeholder="$t('checkIn.enterAmount', { unit: currentTask.unit })"
+        :placeholder="$t('checkIn.enterAmount', { unit: progressTask.unit })"
         :disabled="isProcessing"
         autofocus
       />
       <div :class="$style.valueActions">
-        <button :class="$style.skipBtn" :disabled="isProcessing" @click="handleValueSkip">
+        <button :class="$style.skipBtn" :disabled="isProcessing" @click="submit(false)">
           {{ $t('common.skip') }}
         </button>
         <button
           :class="$style.confirmBtn"
-          :disabled="!inputValue || inputValue <= 0 || isProcessing"
-          @click="handleValueSubmit"
+          :disabled="cannotRecord"
+          @click="submit(true, inputValue)"
         >
           {{ $t('checkIn.record') }}
         </button>
@@ -40,7 +40,7 @@
     <div v-else :class="$style.actions">
       <p :class="$style.question">{{ $t('checkIn.question') }}</p>
       <div :class="$style.buttons">
-        <button :class="$style.noBtn" data-testid="checkin-no" :disabled="isProcessing" @click="handleNo">
+        <button :class="$style.noBtn" data-testid="checkin-no" :disabled="isProcessing" @click="submit(false)">
           <Icon icon="tabler:x" :class="$style.btnIcon" /> {{ $t('common.no') }}
         </button>
         <button :class="$style.yesBtn" data-testid="checkin-yes" :disabled="isProcessing" @click="handleYes">
@@ -52,125 +52,41 @@
 </template>
 
 <script setup lang="ts">
-  import { ref, computed, watch } from 'vue'
+  import { ref, computed } from 'vue'
   import { Icon } from '@iconify/vue'
   import { isProgressTask, type Task } from '@/models/task'
   import TaskDetailsCard from '@/components/TaskDetailsCard.vue'
 
-  const props = defineProps<{
-    tasks: Task[]
+  interface Props {
+    task: Task
+    step: number
+    total: number
     onCheckIn: (taskId: string, completed: boolean, value?: number) => Promise<void>
-  }>()
+  }
 
-  const emit = defineEmits<{
-    complete: []
-  }>()
-
-  // Снапшот ID задач на момент старта wizard'а — не зависит от реактивных изменений
-  const taskIds = ref<string[]>([])
-  const currentIdIndex = ref(0)
-  const inputValue = ref<number | undefined>(undefined)
+  const { task, onCheckIn } = defineProps<Props>()
+  const inputValue = ref<number>()
   const showValueInput = ref(false)
   const isProcessing = ref(false)
+  const progressTask = computed(() => showValueInput.value && isProgressTask(task) ? task : null)
+  const cannotRecord = computed(() => !inputValue.value || inputValue.value <= 0 || isProcessing.value)
 
-  // Инициализация при первом получении задач — фиксируем порядок
-  watch(
-    () => props.tasks,
-    (tasks) => {
-      // Снапшотим только если ещё не снапшотили (первый раз)
-      if (taskIds.value.length === 0 && tasks.length > 0) {
-        taskIds.value = tasks.map(task => task.id)
-      }
-    },
-    { immediate: true }
-  )
-
-  // Текущий ID из снапшота
-  const currentTaskId = computed(() => taskIds.value[currentIdIndex.value])
-
-  // Ищем задачу по ID в актуальном props.tasks
-  const currentTask = computed(() => props.tasks.find(task => task.id === currentTaskId.value))
-
-  // Для индикатора прогресса используем снапшот
-  const currentIndex = computed(() => currentIdIndex.value)
-
-  const isLastTask = computed(() => currentIdIndex.value >= taskIds.value.length - 1)
-
-  function goNext() {
-    if (isLastTask.value) {
-      emit('complete')
-    } else {
-      currentIdIndex.value += 1
+  async function submit(completed: boolean, value?: number) {
+    if (isProcessing.value) {return}
+    isProcessing.value = true
+    try {
+      await onCheckIn(task.id, completed, value)
+    } finally {
+      isProcessing.value = false
     }
   }
 
   async function handleYes() {
-    if (isProcessing.value) {return}
-    const task = currentTask.value
-    if (!task) {return}
-
-    // Progress tasks need value input
     if (isProgressTask(task)) {
       showValueInput.value = true
       return
     }
-
-    // Other tasks complete immediately — ждём завершения!
-    isProcessing.value = true
-    try {
-      await props.onCheckIn(task.id, true)
-      goNext()
-    } finally {
-      isProcessing.value = false
-    }
-  }
-
-  async function handleNo() {
-    if (isProcessing.value) {return}
-    const task = currentTask.value
-    if (!task) {return}
-
-    isProcessing.value = true
-    try {
-      await props.onCheckIn(task.id, false)
-      goNext()
-    } finally {
-      isProcessing.value = false
-    }
-  }
-
-  async function handleValueSubmit() {
-    if (isProcessing.value) {return}
-    const task = currentTask.value
-    if (!task || !isProgressTask(task)) {return}
-
-    isProcessing.value = true
-    try {
-      await props.onCheckIn(task.id, true, inputValue.value)
-      showValueInput.value = false
-      inputValue.value = undefined
-      goNext()
-    } catch {
-      // Error handling is done by the parent component
-    } finally {
-      isProcessing.value = false
-    }
-  }
-
-  async function handleValueSkip() {
-    if (isProcessing.value) {return}
-    const task = currentTask.value
-    if (!task) {return}
-
-    isProcessing.value = true
-    try {
-      await props.onCheckIn(task.id, false)
-      showValueInput.value = false
-      inputValue.value = undefined
-      goNext()
-    } finally {
-      isProcessing.value = false
-    }
+    await submit(true)
   }
 </script>
 

@@ -1,5 +1,6 @@
 const ruLocale = {
   common: {
+    retry: 'Попробовать ещё раз',
     loading: 'Загрузка...',
     back: '← Назад',
     cancel: 'Отмена',

@@ -2,11 +2,14 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vites
 import { render } from 'vitest-browser-vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import { createPinia, setActivePinia } from 'pinia'
+import { api } from '@/api/client'
+import { useTaskStore } from '@/stores/task-store'
 import ControlView from '../ControlView.vue'
 import HomeView from '../HomeView.vue'
 import { type OneTimeTask, type DailyTask, type ProgressTask, isDailyTask, isProgressTask, isOneTimeTask } from '@/models/task'
 import {
   TEST_DATE,
+  createMockProgressTask,
   resetMockStorage,
   setMockTasks,
   getMockTasksStorage,
@@ -15,7 +18,6 @@ import {
   resetTaskIdCounter,
 } from '@/test-utils/api-mocks'
 import { createTestI18n } from '@/test-utils/i18n'
-import { delay, waitFor } from '@/test-utils/delay'
 
 function createTestRouter() {
   return createRouter({
@@ -27,22 +29,70 @@ function createTestRouter() {
   })
 }
 
-describe('ControlView - Browser Tests', () => {
+describe('controlView', () => {
   beforeAll(async () => {
     // Mock system time to TEST_DATE at 12:00 UTC to avoid timezone issues
     vi.setSystemTime(new Date(`${TEST_DATE}T12:00:00.000Z`))
     await startMockServer()
   })
 
-  afterAll(() => {
-    stopMockServer()
-    vi.useRealTimers()
-  })
-
   beforeEach(() => {
     resetMockStorage()
     resetTaskIdCounter()
     setActivePinia(createPinia())
+  })
+
+  afterAll(async () => {
+    try {
+      await stopMockServer()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('lets the user try again after the first task request fails', async () => {
+    const task = createMockProgressTask()
+    setMockTasks([task])
+    const pinia = createPinia()
+    const router = createTestRouter()
+    const i18n = createTestI18n()
+    await router.push('/control')
+    const request = vi.spyOn(api, 'get').mockImplementationOnce(() => {
+      throw new Error('Offline')
+    })
+
+    try {
+      const screen = await render(ControlView, { global: { plugins: [router, pinia, i18n] } })
+      await screen.getByRole('button', { name: 'Try again' }).click()
+
+      await expect.element(screen.getByText(task.title)).toBeVisible()
+    } finally {
+      request.mockRestore()
+    }
+  })
+
+  it('keeps the input after a failed check-in and drops a task removed during the session', async () => {
+    const task = createMockProgressTask()
+    setMockTasks([task])
+    const pinia = createPinia()
+    const store = useTaskStore(pinia)
+    const router = createTestRouter()
+    const i18n = createTestI18n()
+    await router.push('/control')
+    const screen = await render(ControlView, { global: { plugins: [router, pinia, i18n] } })
+
+    await screen.getByTestId('checkin-yes').click()
+    const input = screen.getByRole('spinbutton')
+    await input.fill('80')
+    setMockTasks([])
+    await screen.getByRole('button', { name: 'Record' }).click()
+
+    await expect.poll(() => store.error).toBe('errors.checkIn')
+    await expect.element(input).toHaveValue(80)
+
+    store.loadProfileTasks([])
+
+    await expect.element(screen.getByText('No tasks for check-in!')).toBeVisible()
   })
 
   it('should complete one-time task when clicking "Yes"', async () => {
@@ -63,59 +113,30 @@ describe('ControlView - Browser Tests', () => {
     await router.push('/control')
     await router.isReady()
 
-    const screen = render(ControlView, {
+    const screen = await render(ControlView, {
       global: {
         plugins: [router, pinia, i18n],
       },
     })
 
-    // Wait for tasks to load and wizard to display
-    await waitFor(() => {
-      try {
-        screen.getByText('Test task')
-        return true
-      } catch {
-        return false
-      }
-    })
+    await expect.element(screen.getByText('Test task')).toBeVisible()
 
-    // Check buttons are present
     const yesButton = screen.getByTestId('checkin-yes')
     const noButton = screen.getByTestId('checkin-no')
-    expect(yesButton).toBeDefined()
-    expect(noButton).toBeDefined()
 
-    // Click "Yes"
+    await expect.element(yesButton).toBeVisible()
+    await expect.element(noButton).toBeVisible()
+
     await yesButton.click()
 
-    // Wait for storage update (API call via route mock)
-    await waitFor(() => {
-      const tasks = getMockTasksStorage()
-      const oneTimeTasks = tasks.filter((taskItem) => isOneTimeTask(taskItem))
-      const updatedTask = oneTimeTasks.find((taskItem) => taskItem.id === 'test-task-1')
-      return updatedTask?.completedAt === TEST_DATE
-    })
+    await expect.element(screen.getByText('All done!')).toBeVisible()
 
-    // Check final state
     const tasks = getMockTasksStorage()
     const oneTimeTasks = tasks.filter((taskItem) => isOneTimeTask(taskItem))
     const completedTask = oneTimeTasks.find((taskItem) => taskItem.id === 'test-task-1')
 
     expect(completedTask).toBeDefined()
     expect(completedTask?.completedAt).toBe(TEST_DATE)
-
-    // Check that "All done!" screen is shown
-    await waitFor(() => {
-      try {
-        screen.getByText(/All done!/i)
-        return true
-      } catch {
-        return false
-      }
-    })
-
-    const doneScreen = screen.getByText(/All done!/i)
-    expect(doneScreen).toBeDefined()
   })
 
   it('should not change one-time task when clicking "No"', async () => {
@@ -136,46 +157,25 @@ describe('ControlView - Browser Tests', () => {
     await router.push('/control')
     await router.isReady()
 
-    const screen = render(ControlView, {
+    const screen = await render(ControlView, {
       global: {
         plugins: [router, pinia, i18n],
       },
     })
 
-    // Wait for tasks to load and wizard to display
-    await waitFor(() => {
-      try {
-        screen.getByText('Test No button')
-        return true
-      } catch {
-        return false
-      }
-    })
+    await expect.element(screen.getByText('Test No button')).toBeVisible()
 
-    // Click "No"
     const noButton = screen.getByTestId('checkin-no')
     await noButton.click()
 
-    // Give time for potential update
-    await delay(100)
+    await expect.element(screen.getByText('All done!')).toBeVisible()
 
-    // Check task wasn't changed
     const tasks = getMockTasksStorage()
     const oneTimeTasks = tasks.filter((taskItem) => isOneTimeTask(taskItem))
     const unchangedTask = oneTimeTasks.find((taskItem) => taskItem.id === 'test-task-2')
 
     expect(unchangedTask).toBeDefined()
     expect(unchangedTask?.completedAt).toBeUndefined()
-
-    // Check that "All done!" screen is shown
-    await waitFor(() => {
-      try {
-        screen.getByText(/All done!/i)
-        return true
-      } catch {
-        return false
-      }
-    })
   })
 
   it('should handle multiple one-time tasks in sequence', async () => {
@@ -204,64 +204,35 @@ describe('ControlView - Browser Tests', () => {
     await router.push('/control')
     await router.isReady()
 
-    const screen = render(ControlView, {
+    const screen = await render(ControlView, {
       global: {
         plugins: [router, pinia, i18n],
       },
     })
 
-    // Wait for first task to load
-    await waitFor(() => {
-      try {
-        screen.getByText('First task')
-        return true
-      } catch {
-        return false
-      }
-    })
+    await expect.element(screen.getByText('First task')).toBeVisible()
 
-    // Click "Yes" on first task
     const yesButton1 = screen.getByTestId('checkin-yes')
     await yesButton1.click()
 
-    // Wait for second task to appear
-    await waitFor(() => {
-      try {
-        screen.getByText('Second task')
-        return true
-      } catch {
-        return false
-      }
-    })
+    await expect.element(screen.getByText('Second task')).toBeVisible()
 
-    // Click "No" on second task
     const noButton2 = screen.getByTestId('checkin-no')
     await noButton2.click()
 
-    // Wait for wizard completion
-    await waitFor(() => {
-      try {
-        screen.getByText(/All done!/i)
-        return true
-      } catch {
-        return false
-      }
-    })
+    await expect.element(screen.getByText('All done!')).toBeVisible()
 
-    // Check final task state
     const tasks = getMockTasksStorage()
     const oneTimeTasks = tasks.filter((taskItem) => isOneTimeTask(taskItem))
     const finalTask1 = oneTimeTasks.find((taskItem) => taskItem.id === 'test-task-3')
     const finalTask2 = oneTimeTasks.find((taskItem) => taskItem.id === 'test-task-4')
 
-    // First task should be completed
     expect(finalTask1?.completedAt).toBe(TEST_DATE)
-
-    // Second task should remain unchanged
+    expect(finalTask2).toBeDefined()
     expect(finalTask2?.completedAt).toBeUndefined()
   })
 
-  describe('Daily Tasks', () => {
+  describe('daily tasks', () => {
     it('should add date to completedDates when clicking "Yes"', async () => {
       const task: DailyTask = {
         id: 'daily-1',
@@ -282,38 +253,25 @@ describe('ControlView - Browser Tests', () => {
       await router.push('/control')
       await router.isReady()
 
-      const screen = render(ControlView, {
+      const screen = await render(ControlView, {
         global: {
           plugins: [router, pinia, i18n],
         },
       })
 
-      await waitFor(() => {
-        try {
-          screen.getByText('Run every day')
-          return true
-        } catch {
-          return false
-        }
-      })
+      await expect.element(screen.getByText('Run every day')).toBeVisible()
 
       const yesButton = screen.getByTestId('checkin-yes')
       await yesButton.click()
 
-      // Wait for storage update
-      await waitFor(() => {
-        const tasks = getMockTasksStorage()
-        const dailyTasks = tasks.filter((taskItem) => isDailyTask(taskItem))
-        const updatedTask = dailyTasks.find((taskItem) => taskItem.id === 'daily-1')
-        return updatedTask?.completedDates.includes(TEST_DATE) ?? false
-      })
+      await expect.element(screen.getByText('All done!')).toBeVisible()
 
       const tasks = getMockTasksStorage()
       const dailyTasks = tasks.filter((taskItem) => isDailyTask(taskItem))
       const completedTask = dailyTasks.find((taskItem) => taskItem.id === 'daily-1')
 
       expect(completedTask?.completedDates).toContain(TEST_DATE)
-      expect(completedTask?.completedDates.length).toBe(3)
+      expect(completedTask?.completedDates).toHaveLength(3)
     })
 
     it('should not change task when clicking "No"', async () => {
@@ -336,31 +294,24 @@ describe('ControlView - Browser Tests', () => {
       await router.push('/control')
       await router.isReady()
 
-      const screen = render(ControlView, {
+      const screen = await render(ControlView, {
         global: {
           plugins: [router, pinia, i18n],
         },
       })
 
-      await waitFor(() => {
-        try {
-          screen.getByText('Read a book')
-          return true
-        } catch {
-          return false
-        }
-      })
+      await expect.element(screen.getByText('Read a book')).toBeVisible()
 
       const noButton = screen.getByTestId('checkin-no')
       await noButton.click()
 
-      await delay(100)
+      await expect.element(screen.getByText('All done!')).toBeVisible()
 
       const tasks = getMockTasksStorage()
       const dailyTasks = tasks.filter((taskItem) => isDailyTask(taskItem))
       const unchangedTask = dailyTasks.find((taskItem) => taskItem.id === 'daily-2')
 
-      expect(unchangedTask?.completedDates).toEqual(['2025-01-01'])
+      expect(unchangedTask?.completedDates).toStrictEqual(['2025-01-01'])
     })
 
     it('should not show daily task that was already completed today', async () => {
@@ -393,48 +344,29 @@ describe('ControlView - Browser Tests', () => {
       await router.push('/control')
       await router.isReady()
 
-      const screen = render(ControlView, {
+      const screen = await render(ControlView, {
         global: {
           plugins: [router, pinia, i18n],
         },
       })
 
-      // Should show only "Meditation" (not completed today)
-      await waitFor(() => {
-        try {
-          screen.getByText('Meditation')
-          return true
-        } catch {
-          return false
-        }
-      })
+      await expect.element(screen.getByText('Meditation')).toBeVisible()
+      expect(screen.container.innerHTML).not.toContain('Yoga')
 
-      // "Yoga" should not appear in wizard (wait a bit for rendering)
-      await delay(100)
-      
-      // Check if Yoga is in DOM
-      const html = screen.container.innerHTML
-      if (html.includes('Yoga')) {
-        throw new Error('Yoga task should not be visible in the wizard')
-      }
-
-
-      // Storage should remain unchanged
       const tasks = getMockTasksStorage()
       const yogaTask = tasks.find((taskItem) => taskItem.id === 'daily-4')
-      if (yogaTask && isDailyTask(yogaTask)) {
-        expect(yogaTask.completedDates).toEqual([TEST_DATE])
-      }
+
+      expect(yogaTask).toStrictEqual(taskAlreadyDone)
     })
   })
 
-  describe('Progress Tasks', () => {
+  describe('progress tasks', () => {
     it('should show value input after clicking "Yes"', async () => {
       const task: ProgressTask = {
         id: 'progress-1',
         title: 'Walk 1000000 steps',
         type: 'progress',
-      completedValues: [],
+        completedValues: [],
         targetValue: 1_000_000,
         currentValue: 500_000,
         unit: 'steps',
@@ -451,36 +383,18 @@ describe('ControlView - Browser Tests', () => {
       await router.push('/control')
       await router.isReady()
 
-      const screen = render(ControlView, {
+      const screen = await render(ControlView, {
         global: {
           plugins: [router, pinia, i18n],
         },
       })
 
-      await waitFor(() => {
-        try {
-          screen.getByText('Walk 1000000 steps')
-          return true
-        } catch {
-          return false
-        }
-      })
+      await expect.element(screen.getByText('Walk 1000000 steps')).toBeVisible()
 
       const yesButton = screen.getByTestId('checkin-yes')
       await yesButton.click()
 
-      // Should show value input
-      await waitFor(() => {
-        try {
-          screen.getByText(/How many steps today\?/i)
-          return true
-        } catch {
-          return false
-        }
-      })
-
-      const inputLabel = screen.getByText(/How many steps today\?/i)
-      expect(inputLabel).toBeDefined()
+      await expect.element(screen.getByText(/How much steps today\?/iu)).toBeVisible()
     })
 
     it('should accumulate value when submitting progress', async () => {
@@ -488,7 +402,7 @@ describe('ControlView - Browser Tests', () => {
         id: 'progress-2',
         title: 'Save money',
         type: 'progress',
-      completedValues: [],
+        completedValues: [],
         targetValue: 100_000,
         currentValue: 50_000,
         unit: '$',
@@ -505,48 +419,26 @@ describe('ControlView - Browser Tests', () => {
       await router.push('/control')
       await router.isReady()
 
-      const screen = render(ControlView, {
+      const screen = await render(ControlView, {
         global: {
           plugins: [router, pinia, i18n],
         },
       })
 
-      await waitFor(() => {
-        try {
-          screen.getByText('Save money')
-          return true
-        } catch {
-          return false
-        }
-      })
+      await expect.element(screen.getByText('Save money')).toBeVisible()
 
       const yesButton = screen.getByTestId('checkin-yes')
       await yesButton.click()
 
-      await waitFor(() => {
-        try {
-          screen.getByText(/How many \$ today\?/i)
-          return true
-        } catch {
-          return false
-        }
-      })
+      await expect.element(screen.getByText(/How much \$ today\?/iu)).toBeVisible()
 
-      // Find input and fill value
-      const input = screen.getByPlaceholder(/Enter amount of \$/i)
+      const input = screen.getByPlaceholder(/Enter amount of \$/iu)
       await input.fill('15000')
 
-      // Find confirm button
-      const confirmButton = screen.getByText(/Record/i)
+      const confirmButton = screen.getByText(/Record/iu)
       await confirmButton.click()
 
-      // Wait for storage update
-      await waitFor(() => {
-        const tasks = getMockTasksStorage()
-        const progressTasks = tasks.filter((taskItem) => isProgressTask(taskItem))
-        const updatedTask = progressTasks.find((taskItem) => taskItem.id === 'progress-2')
-        return updatedTask?.currentValue === 65_000
-      })
+      await expect.element(screen.getByText('All done!')).toBeVisible()
 
       const tasks = getMockTasksStorage()
       const progressTasks = tasks.filter((taskItem) => isProgressTask(taskItem))
@@ -560,7 +452,7 @@ describe('ControlView - Browser Tests', () => {
         id: 'progress-3',
         title: 'Run kilometers',
         type: 'progress',
-      completedValues: [],
+        completedValues: [],
         targetValue: 500,
         currentValue: 200,
         unit: 'km',
@@ -577,37 +469,23 @@ describe('ControlView - Browser Tests', () => {
       await router.push('/control')
       await router.isReady()
 
-      const screen = render(ControlView, {
+      const screen = await render(ControlView, {
         global: {
           plugins: [router, pinia, i18n],
         },
       })
 
-      await waitFor(() => {
-        try {
-          screen.getByText('Run kilometers')
-          return true
-        } catch {
-          return false
-        }
-      })
+      await expect.element(screen.getByText('Run kilometers')).toBeVisible()
 
       const yesButton = screen.getByTestId('checkin-yes')
       await yesButton.click()
 
-      await waitFor(() => {
-        try {
-          screen.getByText(/How many km today\?/i)
-          return true
-        } catch {
-          return false
-        }
-      })
+      await expect.element(screen.getByText(/How much km today\?/iu)).toBeVisible()
 
-      const skipButton = screen.getByText(/Skip/i)
+      const skipButton = screen.getByText(/Skip/iu)
       await skipButton.click()
 
-      await delay(100)
+      await expect.element(screen.getByText('All done!')).toBeVisible()
 
       const tasks = getMockTasksStorage()
       const progressTasks = tasks.filter((taskItem) => isProgressTask(taskItem))
@@ -617,7 +495,7 @@ describe('ControlView - Browser Tests', () => {
     })
   })
 
-  describe('Mixed Task Types', () => {
+  describe('mixed task types', () => {
     it('should handle daily + progress + one-time in one session', async () => {
       const dailyTask: DailyTask = {
         id: 'mixed-daily',
@@ -634,7 +512,7 @@ describe('ControlView - Browser Tests', () => {
         id: 'mixed-progress',
         title: 'Progress task',
         type: 'progress',
-      completedValues: [],
+        completedValues: [],
         targetValue: 1000,
         currentValue: 100,
         unit: 'points',
@@ -661,85 +539,38 @@ describe('ControlView - Browser Tests', () => {
       await router.push('/control')
       await router.isReady()
 
-      const screen = render(ControlView, {
+      const screen = await render(ControlView, {
         global: {
           plugins: [router, pinia, i18n],
         },
       })
 
-      // Daily task - click "Yes"
-      await waitFor(() => {
-        try {
-          screen.getByText('Daily task')
-          return true
-        } catch {
-          return false
-        }
-      })
+      await expect.element(screen.getByText('Daily task')).toBeVisible()
 
       let yesButton = screen.getByTestId('checkin-yes')
       await yesButton.click()
 
-      // Progress task - click "Yes" and enter value
-      await waitFor(() => {
-        try {
-          screen.getByText('Progress task')
-          return true
-        } catch {
-          return false
-        }
-      })
+      await expect.element(screen.getByText('Progress task')).toBeVisible()
 
       yesButton = screen.getByTestId('checkin-yes')
       await yesButton.click()
 
-      await waitFor(() => {
-        try {
-          screen.getByText(/How many points today\?/i)
-          return true
-        } catch {
-          return false
-        }
-      })
+      await expect.element(screen.getByText(/How much points today\?/iu)).toBeVisible()
 
-      // Wait for input to appear
-      await waitFor(() => {
-        try {
-          screen.getByPlaceholder(/Enter amount of points/i)
-          return true
-        } catch {
-          return false
-        }
-      })
+      await expect.element(screen.getByPlaceholder(/Enter amount of points/iu)).toBeVisible()
 
-      const input = screen.getByPlaceholder(/Enter amount of points/i)
+      const input = screen.getByPlaceholder(/Enter amount of points/iu)
       await input.fill('250')
 
-      const confirmButton = screen.getByText(/Record/i)
+      const confirmButton = screen.getByText(/Record/iu)
       await confirmButton.click()
 
-      // One-time task - click "No"
-      await waitFor(() => {
-        try {
-          screen.getByText('One-time task')
-          return true
-        } catch {
-          return false
-        }
-      })
+      await expect.element(screen.getByText('One-time task')).toBeVisible()
 
       const noButton = screen.getByTestId('checkin-no')
       await noButton.click()
 
-      // Check final state
-      await waitFor(() => {
-        try {
-          screen.getByText(/All done!/i)
-          return true
-        } catch {
-          return false
-        }
-      })
+      await expect.element(screen.getByText('All done!')).toBeVisible()
 
       const tasks = getMockTasksStorage()
       const finalDaily = tasks.find((task) => isDailyTask(task))
@@ -748,6 +579,7 @@ describe('ControlView - Browser Tests', () => {
 
       expect(finalDaily?.completedDates).toContain(TEST_DATE)
       expect(finalProgress?.currentValue).toBe(350)
+      expect(finalOneTime).toBeDefined()
       expect(finalOneTime?.completedAt).toBeUndefined()
     })
   })
