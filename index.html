@@ -7,6 +7,18 @@
     <meta name="theme-color" content="#1a1a1a" />
     <link rel="describedby" type="text/plain" href="/llms.txt" title="2026 Tracker WebMCP tools" />
     <title>2026-tracker</title>
+    <script>
+      // Cover worker replacement while the app modules are still loading.
+      if (navigator.serviceWorker?.controller) {
+        function reload() {
+          location.reload()
+        }
+        navigator.serviceWorker.addEventListener('controllerchange', reload)
+        document.addEventListener('DOMContentLoaded', () => {
+          navigator.serviceWorker.removeEventListener('controllerchange', reload)
+        }, { once: true })
+      }
+    </script>
   </head>
   <body>
     <div id="app"></div>

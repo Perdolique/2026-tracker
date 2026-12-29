@@ -47,7 +47,13 @@ The tools can create, edit and delete goals and manage check-ins for all three g
 - Drizzle ORM
 - Valibot (validation)
 
+## App updates
+
+In production, visible tabs check for updates every five minutes and when they regain visibility or reconnect. When a new service worker takes control, the app reloads automatically. It waits until you leave task creation, editing or check-in and pending store actions and WebMCP writes finish. The footer identifies the running build. Compare it with `/version.json` to check which build the server offers.
+
 ## Development
+
+Use Node.js 26.15.1 and pnpm 12.31.0. TypeScript 6.0.3 is pinned for compatibility with `vue-tsc`. When upgrading MSW, refresh `public/mockServiceWorker.js` from the installed package before running the browser tests.
 
 ```bash
 # Install dependencies
@@ -128,6 +134,7 @@ Get Twitch credentials at https://dev.twitch.tv/console
 
 ```text
 src/
+├── __tests__/     # Service worker update tests
 ├── api/           # API client (ky-based)
 ├── components/    # Reusable Vue components
 ├── composables/   # Vue composables (useLocale, etc.)
@@ -135,6 +142,7 @@ src/
 ├── models/        # Task types and shared validators
 │   ├── calendar-date.ts # Calendar date validation
 │   └── __tests__/ # Unit tests
+├── pwa.ts         # Production service worker updates
 ├── stores/        # Pinia stores (task-store, auth-store)
 ├── test-utils/    # Browser test helpers and API mocks
 ├── utils/         # Shared text helpers

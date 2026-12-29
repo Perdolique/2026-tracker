@@ -2,27 +2,25 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { VitePWA } from 'vite-plugin-pwa'
 import { fileURLToPath } from 'node:url'
-import { createHash, type BinaryLike } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { basename } from 'node:path'
-import { generateVersionPlugin } from './vite-plugins/generate-version'
+import packageJson from './package.json' with { type: 'json' }
+import { generateVersionPlugin } from './vite-plugins/generate-version.ts'
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
     vue(),
-    generateVersionPlugin(),
+    generateVersionPlugin(packageJson.version),
 
     // oxlint-disable-next-line new-cap
     VitePWA({
-      devOptions: {
-        enabled: true
-      },
-
       workbox: {
-        navigateFallbackDenylist: [/^\/api\/.*/u, /^\/llms\.txt$/u]
+        globIgnores: ['**/mockServiceWorker.js'],
+        navigateFallbackDenylist: [/^\/api\//u, /^\/(?:llms\.txt|version\.json)(?:\?|$)/u]
       },
 
-      registerType: 'prompt',
+      registerType: 'autoUpdate',
       injectRegister: null,
 
       manifest: {
@@ -65,7 +63,7 @@ export default defineConfig({
 
   css: {
     modules: {
-      generateScopedName(className: string, filename: string, data: BinaryLike) : string {
+      generateScopedName(className: string, filename: string, data: string) : string {
         const hash = createHash('sha256')
           .update(data)
           .digest('hex')

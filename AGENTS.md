@@ -106,7 +106,7 @@ This ensures continuous improvement of agent effectiveness across iterations.
 - **vite-plugin-pwa** — PWA support (manifest + service worker)
 - **Vitest** — testing framework
 - **oxlint** — linting (via eslint-config-greenpie)
-- **husky** — git hooks (pre-commit: lint → test → build)
+- **husky** — git hooks (pre-commit: lint → test → build → browser tests)
 
 ### Browser Support
 
@@ -117,10 +117,9 @@ Modern browsers only, no polyfills:
 
 ### PWA Configuration
 
-- **Service Worker** — auto-generated via `vite-plugin-pwa` (default `generateSW` strategy)
-- **Update Strategy** — silent background updates, activates on page reload (F5)
-- **Manifest** — defines app name, icons, theme color (#1a1a1a)
-- **No Auto-Reload** — `registerType: 'prompt'` + `injectRegister: null` + manual `registerSW()` ensures no forced reloads
+[Vite PWA](vite.config.ts) generates the production service worker with `autoUpdate`. [The app](src/pwa.ts) registers it directly to control when a tab reloads. A replacement worker takes control immediately. The first installation does not reload the page.
+
+[The reload guard](src/main.ts) waits for task creation, editing, check-in, store actions and WebMCP writes to finish. Test updates with production builds on the same origin. The footer shows the build running in the tab. The server exposes the deployed build at `/version.json`.
 
 ### Backend
 
@@ -148,6 +147,7 @@ Keep the tool descriptions in `public/llms.txt` in sync with `src/webmcp/task-to
 
 ```text
 src/
+├── __tests__/     # Service worker update tests
 ├── api/           # API client (ky-based)
 ├── components/    # Reusable Vue components
 ├── composables/   # Vue composables (useLocale, etc.)
@@ -155,6 +155,7 @@ src/
 ├── models/        # Task types and shared validators
 │   ├── calendar-date.ts # Calendar date validation
 │   └── __tests__/ # Unit tests for models
+├── pwa.ts         # Production service worker updates
 ├── stores/        # Pinia stores (task-store, auth-store)
 ├── test-utils/    # Test utilities (MSW mocks, helpers)
 ├── utils/         # Utility functions (text.ts)
