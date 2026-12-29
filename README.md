@@ -14,13 +14,21 @@ Mobile-first task tracker for 2026 goals with three completion types.
 - **🔗 Public profiles** — Share your progress via `/user/:userId` link
 - **📱 PWA support** — Install as standalone app, works offline
 
+## WebMCP
+
+Open [2026 Tracker](https://2026.pepega.app/) over HTTPS and sign in with Twitch. Keep your own profile open. A browser agent with WebMCP support can discover the [task tools](public/llms.txt) in the tab. In ChatGPT Desktop, check **Site tools** in the built-in browser. The site works without WebMCP. Support depends on the client and its settings.
+
+Start with `list_tasks`, then use `get_task` for the full history. For example, call `add_progress_value` with `{"taskId":"<goal UUID>","value":3500,"date":"2026-03-05"}` to add 3,500 steps for 5 March. Use today or an earlier date (UTC). The tracker stores an explicit date at noon UTC. Without a date it uses the current time. Check the history after a connection error. Repeating the call adds the value again.
+
+The tools can create, edit and delete goals and manage check-ins for all three goal types. Close the task editor before asking the agent to make changes. Deletions need confirmation in the tab. Leaving your profile or signing out removes the tools. The public guide contains no account data.
+
 ## Tech Stack
 
 ### Frontend
 
 - Vue 3 + Composition API + TypeScript
 - Pinia for state management
-- Vue Router 4 for SPA navigation
+- Vue Router 5 for SPA navigation
 - vue-i18n for internationalization (en/ru)
 - CSS Modules (no frameworks)
 - Vitest for testing
@@ -58,7 +66,7 @@ pnpm run deploy
 # Preview production build
 pnpm run preview
 
-# Run unit tests
+# Run unit and Worker API tests (local D1)
 pnpm run test
 
 # Run browser tests (Playwright)
@@ -122,19 +130,29 @@ src/
 ├── components/    # Reusable Vue components
 ├── composables/   # Vue composables (useLocale, etc.)
 ├── locales/       # i18n translations (en.ts, ru.ts)
-├── models/        # TypeScript interfaces/types
+├── models/        # Task types and shared validators
+│   ├── calendar-date.ts # Calendar date validation
 │   └── __tests__/ # Unit tests
 ├── stores/        # Pinia stores (task-store, auth-store)
+├── test-utils/    # Browser test helpers and API mocks
+├── utils/         # Shared text helpers
+├── webmcp/        # Tool registration, schemas and tests
 ├── views/         # Page components (routed)
 │   └── __tests__/ # Browser tests
 ├── router/        # Vue Router config
 ├── App.vue        # Root component
 └── main.ts        # Entry point
 worker/
+├── __tests__/     # API tests with an isolated local D1 database
 ├── index.ts       # Hono app entry point (API + OAuth)
+├── schemas.ts     # Request validation
+├── task-routes.ts # Task API
+├── utils.ts       # OAuth helpers
 └── db/
     ├── schema.ts  # Drizzle schema (users, sessions, tasks)
-    └── queries.ts # DB query functions
+    ├── queries.ts # Database and user queries
+    └── task-queries.ts # Task and history queries
+public/llms.txt    # Public guide for browser agents
 drizzle/           # Generated SQL migrations
 ```
 

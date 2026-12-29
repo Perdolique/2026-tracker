@@ -19,7 +19,7 @@ export default defineConfig({
       },
 
       workbox: {
-        navigateFallbackDenylist: [/^\/api\/.*/u]
+        navigateFallbackDenylist: [/^\/api\/.*/u, /^\/llms\.txt$/u]
       },
 
       registerType: 'prompt',

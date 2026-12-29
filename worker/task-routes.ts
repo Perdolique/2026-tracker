@@ -38,6 +38,14 @@ interface TaskContext {
 export const taskRoutes = new Hono<TaskContext>()
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
+taskRoutes.use('*', async (context, next) => {
+  const expectedOwner = context.req.header('X-Tracker-Owner')
+  if (expectedOwner !== undefined && expectedOwner !== context.get('user')?.id) {
+    return context.json({ error: 'Session changed' }, 401)
+  }
+  await next()
+})
+
 // GET /api/tasks - Get all tasks
 taskRoutes.get('/', async (context) => {
   const user = context.get('user')
@@ -266,7 +274,7 @@ taskRoutes.post('/:id/completions', vValidator('json', addProgressValueSchema), 
 
   const db = createDatabase(context.env.DB)
   const id = context.req.param('id')
-  const { value } = context.req.valid('json')
+  const { value, date } = context.req.valid('json')
 
   // Verify task exists and is a progress task
   const task = await getTaskById(db, id, user.id)
@@ -280,6 +288,7 @@ taskRoutes.post('/:id/completions', vValidator('json', addProgressValueSchema), 
     db,
     userId: user.id,
     taskId: id,
+    date,
     value,
   })
 

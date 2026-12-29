@@ -1,4 +1,4 @@
-import { http, HttpResponse, type PathParams } from 'msw'
+import { http, HttpResponse, type RequestHandler, type PathParams } from 'msw'
 import { setupWorker } from 'msw/browser'
 import type { Task, DailyTask, ProgressTask, OneTimeTask, CreateTaskData } from '@/models/task'
 
@@ -324,27 +324,24 @@ export const handlers = [
     return HttpResponse.json(task)
   }),
 
-  // GET /api/auth/me — текущий пользователь (для аутентификации)
   http.get('*/api/auth/me', () => HttpResponse.json({
-      id: 'test-user-1',
-      twitchId: '12345',
-      username: 'test_user',
-      displayName: 'Test User',
-      avatarUrl: 'https://example.com/avatar.png',
-      isPublic: false,
-    })),
+    user: {
+      id: 'test-user-1', twitchId: '12345', displayName: 'Test User', avatarUrl: null,
+      isPublic: false, language: 'en', createdAt: TEST_DATE,
+    },
+  })),
 ]
 
 // --- Worker instance ---
 let worker: ReturnType<typeof setupWorker> | null = null
 
-export async function startMockServer(): Promise<void> {
+export async function startMockServer(...additionalHandlers: RequestHandler[]): Promise<void> {
   if (worker) {
     // Уже запущен
     return
   }
 
-  worker = setupWorker(...handlers)
+  worker = setupWorker(...additionalHandlers, ...handlers)
 
   await worker.start({
     onUnhandledRequest: 'bypass', // Пропускаем необработанные запросы (для статики и т.д.)

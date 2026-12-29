@@ -98,7 +98,7 @@ This ensures continuous improvement of agent effectiveness across iterations.
 - **Vue 3** — Composition API only, `<script setup lang="ts">`
 - **TypeScript** — strict mode, ES2024 target
 - **Pinia** — state management
-- **Vue Router 4** — SPA routing
+- **Vue Router 5** — SPA routing
 - **vue-i18n** — internationalization (en/ru locales)
 - **CSS Modules** — component-scoped styles
 - **ky** — HTTP client (fetch wrapper) for API requests
@@ -138,6 +138,12 @@ Vue Components → Pinia Stores → API Client (ky) → Cloudflare Worker (Hono)
 
 All data mutations go through Pinia actions. API client uses `ky` (fetch wrapper) with `/api` prefix to communicate with the backend.
 
+### WebMCP
+
+`UserProfileView.vue` registers tools once the signed-in user’s own profile and tasks load. It removes them on navigation away or sign-out. The Worker checks the session and compares the optional `X-Tracker-Owner` header with the signed-in user ID. The header alone grants no access.
+
+Keep the tool descriptions in `public/llms.txt` in sync with `src/webmcp/task-tools.ts`. The registry prefers `window.toolManager` and falls back to `document.modelContext`. Both use the same validated actions.
+
 ## Project Structure
 
 ```text
@@ -146,21 +152,29 @@ src/
 ├── components/    # Reusable Vue components
 ├── composables/   # Vue composables (useLocale, etc.)
 ├── locales/       # i18n translations (en.ts, ru.ts)
-├── models/        # TypeScript interfaces/types
+├── models/        # Task types and shared validators
+│   ├── calendar-date.ts # Calendar date validation
 │   └── __tests__/ # Unit tests for models
 ├── stores/        # Pinia stores (task-store, auth-store)
 ├── test-utils/    # Test utilities (MSW mocks, helpers)
 ├── utils/         # Utility functions (text.ts)
+├── webmcp/        # Tool registration, schemas and tests
 ├── views/         # Page components (routed)
 │   └── __tests__/ # Browser tests for views
 ├── router/        # Vue Router config
 ├── App.vue        # Root component
 └── main.ts        # Entry point
 worker/
+├── __tests__/     # API tests with an isolated local D1 database
 ├── index.ts       # Hono app entry point (API + OAuth)
+├── schemas.ts     # Request validation
+├── task-routes.ts # Task API
+├── utils.ts       # OAuth helpers
 └── db/
     ├── schema.ts  # Drizzle schema (users, sessions, tasks)
-    └── queries.ts # DB query functions
+    ├── queries.ts # Database and user queries
+    └── task-queries.ts # Task and history queries
+public/llms.txt    # Public guide for browser agents
 drizzle/           # Generated SQL migrations
 ```
 
@@ -172,26 +186,11 @@ drizzle/           # Generated SQL migrations
 
 ### Browser Test Coverage
 
-#### ControlView (Check-in Flow)
+- [Check-in](src/views/__tests__/ControlView.browser.test.ts) covers all three task types, skips and mixed sessions.
+- [Task creation](src/views/__tests__/AddTaskView.browser.test.ts) covers all three task types and checks the title.
+- [WebMCP](src/webmcp/__tests__/profile.browser.test.ts) covers profile access, input checks, dated progress and tool removal.
 
-**✅ Working Tests (14 tests):**
-
-- One-time tasks: completion, skipping, multiple tasks in sequence
-- Daily tasks: adding completion dates, skipping, auto-archiving, duplicate prevention
-- Progress tasks: value input display, accumulation, skipping, auto-archiving (exact and exceeded targets)
-- Mixed task types in single check-in session (daily + progress + one-time)
-- Multiple auto-archiving tasks in one session
-
-#### AddTaskView (Task Creation)
-
-**✅ Working Tests (4 tests):**
-
-- Creating daily tasks with target days
-- Creating progress tasks with target value and unit
-- Creating one-time tasks
-- Validation: cannot create task without title
-
-**API Mocking:**
+#### API Mocking
 
 Browser tests use **MSW (Mock Service Worker)** for HTTP request interception.
 
@@ -296,7 +295,7 @@ pnpm run db:migrate:prod # Apply migrations to production D1
 pnpm run db:studio      # Open Drizzle Studio
 
 # Testing
-pnpm run test           # Run unit tests once
+pnpm run test           # Run unit and Worker API tests once
 pnpm run test:browser   # Run browser tests (Playwright)
 pnpm run test:ui        # Run tests with UI
 pnpm run test:watch     # Run tests in watch mode
@@ -318,6 +317,8 @@ interface BaseTask {
   description?: string
   type: TaskType
   createdAt: string      // ISO date
+  updatedAt: string
+  checkInEnabled: boolean
 }
 
 interface DailyTask extends BaseTask {
@@ -330,6 +331,7 @@ interface ProgressTask extends BaseTask {
   type: 'progress'
   targetValue: number      // e.g., 1000000
   currentValue: number     // accumulated
+  completedValues: { id: number; date: string; value: number }[]
   unit: string             // e.g., "steps"
 }
 
@@ -357,7 +359,7 @@ Tables can be found in `worker/db/schema.ts`.
 
 ### API Endpoints
 
-#### Auth Routes (public)
+#### Auth and User Settings
 
 | Method | Endpoint | Description |
 | ------ | -------- | ----------- |
@@ -365,7 +367,7 @@ Tables can be found in `worker/db/schema.ts`.
 | GET | `/api/auth/twitch/callback` | OAuth callback handler |
 | GET | `/api/auth/me` | Get current user (or null) |
 | POST | `/api/auth/logout` | Logout, clear session |
-| PATCH | `/api/users/me` | Update user settings (isPublic) |
+| PATCH | `/api/users/me` | Update user settings (isPublic, language). Requires sign-in. |
 
 #### Public Profile
 
@@ -385,7 +387,7 @@ Tables can be found in `worker/db/schema.ts`.
 | POST | `/api/tasks/:id/checkin` | Record check-in |
 | POST | `/api/tasks/:id/daily-completions` | Add a single daily completion date |
 | DELETE | `/api/tasks/:taskId/daily-completions/:date` | Delete a single daily completion date |
-| POST | `/api/tasks/:id/completions` | Add a single progress value |
+| POST | `/api/tasks/:id/completions` | Add one value. An optional `date` (YYYY-MM-DD) sets noon UTC on that day. Future dates are invalid. Omit it to use the current time. |
 | DELETE | `/api/tasks/:taskId/completions/:completionId` | Delete a single progress value |
 
 `PUT /api/tasks/:id` must not be used to sync `completedDates` or `completedValues`; use the dedicated completion endpoints instead.

@@ -96,6 +96,11 @@ const enLocale = {
     achieved: 'Achieved',
     addTask: 'Add task',
     deleteTask: 'Delete task?',
+    confirmAgentDelete: {
+      task: 'Allow the agent to permanently delete this goal and its entire history?\n{label}',
+      day: 'Allow the agent to remove this daily check-in?\n{label}',
+      value: 'Allow the agent to delete this progress entry?\n{label}',
+    },
     inProgress: 'In progress',
     language: 'Language',
   },

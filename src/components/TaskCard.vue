@@ -6,15 +6,16 @@
         <button
           :class="$style.menuBtn"
           :popovertarget="menuId"
+          :disabled="store.agentWriting"
           :aria-label="$t('taskCard.menuLabel')"
         >
           ⋮
         </button>
         <div :id="menuId" popover="auto" :class="$style.dropdown">
-          <button :class="$style.dropdownItem" @click="openEditModal">
+          <button :class="$style.dropdownItem" :disabled="store.agentWriting" @click="openEditModal">
             <Icon icon="tabler:pencil" :class="$style.dropdownIcon" /> {{ $t('common.edit') }}
           </button>
-          <button :class="[$style.dropdownItem, $style.dangerItem]" @click="handleDelete">
+          <button :class="[$style.dropdownItem, $style.dangerItem]" :disabled="store.agentWriting" @click="handleDelete">
             <Icon icon="tabler:trash" :class="$style.dropdownIcon" /> {{ $t('common.delete') }}
           </button>
         </div>
@@ -318,7 +319,7 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, ref, reactive } from 'vue'
+  import { computed, ref, reactive, onUnmounted } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { Icon } from '@iconify/vue'
   import { getTaskProgress, isDailyTask, isProgressTask, isOneTimeTask, type Task, type DailyTask, type ProgressTask } from '@/models/task'
@@ -451,7 +452,7 @@
     if (value === undefined || value === null) {return}
 
     try {
-      const updated = await store.addProgressValueToTask(props.task.id, value)
+      const updated = await store.addProgressValueToTask(props.task.id, { value })
       if (updated && isProgressTask(updated)) {
         // Update local state
         editForm.completedValues = updated.completedValues
@@ -531,7 +532,19 @@
     }
   }
 
+  function releaseEditor() {
+    if (store.editingTaskId === props.task.id) {
+      store.editingTaskId = null
+    }
+  }
+
+  onUnmounted(releaseEditor)
+
   function openEditModal() {
+    if (store.agentWriting) {
+      return
+    }
+    store.editingTaskId = props.task.id
     hideMenu()
     initEditForm()
     activeTab.value = 'general'
@@ -539,6 +552,7 @@
   }
 
   function closeEditModal() {
+    releaseEditor()
     showEditModal.value = false
   }
 

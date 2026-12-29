@@ -366,6 +366,15 @@ export async function deleteDailyCompletion({
   return getTaskById(db, taskId, userId)
 }
 
+function refreshProgress(db: Database, taskId: string, userId: string) {
+  const total = sql<number>`(SELECT COALESCE(SUM(${progressCompletions.value}), 0)
+    FROM ${progressCompletions} WHERE ${progressCompletions.taskId} = ${taskId})`
+  const updatedAt = new Date().toISOString()
+  return db.update(tasks)
+    .set({ currentValue: total, updatedAt })
+    .where(and(eq(tasks.id, taskId), eq(tasks.userId, userId), sql`changes() > 0`))
+}
+
 /**
  * Add a new progress value to a progress task
  * Returns updated task or null if task not found or not a progress task
@@ -375,10 +384,12 @@ export async function addProgressValue({
   userId,
   taskId,
   value,
+  date,
 }: {
   db: Database
   userId: string
   taskId: string
+  date?: string
   value: number
 }): Promise<Task | null> {
   // Verify ownership and task type
@@ -389,27 +400,16 @@ export async function addProgressValue({
 
   const now = new Date().toISOString()
 
-  // 1. Insert completion record
-  await db.insert(progressCompletions).values({
+  const completedDate = date === undefined ? now : `${date}T12:00:00.000Z`
+  const insert = db.insert(progressCompletions).values({
     taskId,
-    completedDate: now,
+    completedDate,
     value,
   })
 
-  // 2. Recalculate currentValue from all completions
-  const sumResult = await db
-    .select({ total: sql<number>`COALESCE(SUM(${progressCompletions.value}), 0)` })
-    .from(progressCompletions)
-    .where(eq(progressCompletions.taskId, taskId))
-  const newValue = sumResult[0]?.total ?? 0
+  const refresh = refreshProgress(db, taskId, userId)
+  await db.batch([insert, refresh])
 
-  // 3. Update task
-  await db
-    .update(tasks)
-    .set({ currentValue: newValue, updatedAt: now })
-    .where(and(eq(tasks.id, taskId), eq(tasks.userId, userId)))
-
-  // Return updated task with fresh data
   return getTaskById(db, taskId, userId)
 }
 
@@ -497,28 +497,15 @@ export async function deleteProgressCompletion({
   }
 
   // Delete the completion
-  const result = await db
+  const remove = db
     .delete(progressCompletions)
     .where(and(eq(progressCompletions.id, completionId), eq(progressCompletions.taskId, taskId)))
 
+  const refresh = refreshProgress(db, taskId, userId)
+  const [result] = await db.batch([remove, refresh])
   if (result.meta.changes === 0) {
     return null
   }
 
-  // Recalculate currentValue from remaining completions
-  const sumResult = await db
-    .select({ total: sql<number>`COALESCE(SUM(${progressCompletions.value}), 0)` })
-    .from(progressCompletions)
-    .where(eq(progressCompletions.taskId, taskId))
-  const newValue = sumResult[0]?.total ?? 0
-
-  // Update task
-  const now = new Date().toISOString()
-  await db
-    .update(tasks)
-    .set({ currentValue: newValue, updatedAt: now })
-    .where(and(eq(tasks.id, taskId), eq(tasks.userId, userId)))
-
-  // Return updated task
   return getTaskById(db, taskId, userId)
 }

@@ -40,6 +40,7 @@
 
 <script setup lang="ts">
   import { onMounted } from 'vue'
+  import { announceToolLoading } from '@/webmcp/registry'
   import { useRouter } from 'vue-router'
   import { useAuthStore } from '@/stores/auth-store'
   import { useLocale } from '@/composables/use-locale'
@@ -48,14 +49,20 @@
   const authStore = useAuthStore()
   const { locale, setLocale, syncLocaleFromUser } = useLocale()
 
-  onMounted(async () => {
+  async function loadHome() {
     await authStore.fetchMe()
 
     // Sync locale from user profile if logged in
     if (authStore.isLoggedIn && authStore.user) {
       syncLocaleFromUser()
-      router.replace({ name: 'user-profile', params: { userId: authStore.user.id } })
+      await router.replace({ name: 'user-profile', params: { userId: authStore.user.id } })
     }
+  }
+
+  onMounted(() => {
+    const ready = loadHome()
+    announceToolLoading(ready)
+    return ready
   })
 </script>
 

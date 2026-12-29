@@ -1,4 +1,5 @@
 import * as valibot from 'valibot'
+import { activityDateSchema } from '../src/models/calendar-date'
 import { EXCESSIVE_NEWLINES_REGEX } from '../src/utils/text'
 
 export const taskTypeSchema = valibot.picklist(['daily', 'progress', 'one-time'])
@@ -57,6 +58,7 @@ export const checkInSchema = valibot.object({
 })
 
 export const addProgressValueSchema = valibot.object({
+  date: valibot.optional(activityDateSchema),
   value: valibot.pipe(valibot.number(), valibot.minValue(0.01)),
 })
 

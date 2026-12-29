@@ -239,11 +239,12 @@
 </template>
 
 <script setup lang="ts">
-  import { ref, computed, onMounted, watch } from 'vue'
+  import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
   import { useRoute, useRouter } from 'vue-router'
   import { useI18n } from 'vue-i18n'
   import { Icon } from '@iconify/vue'
   import { useAuthStore } from '@/stores/auth-store'
+  import { announceToolLoading, registerTrackerTools } from '@/webmcp/registry'
   import { useTaskStore } from '@/stores/task-store'
   import { useLocale } from '@/composables/use-locale'
   import TaskCard from '@/components/TaskCard.vue'
@@ -274,6 +275,8 @@
   const error = ref<string | null>(null)
   const showShareModal = ref(false)
   const copied = ref(false)
+  const toolsOwner = ref<string | null>(null)
+  let loadId = 0
 
   // Check if this is own profile based on authStore (before profile loads)
   const isLikelyOwnProfile = computed(() => {
@@ -285,6 +288,7 @@
   // For own profile: wait for both authStore and taskStore
   // For public profile: only wait for authStore (taskStore won't be fetched)
   const shouldShowLoading = computed(() => {
+    if (error.value) {return false}
     if (!authStore.hasFetched) {return true}
     if (isLikelyOwnProfile.value && !taskStore.hasFetched) {return true}
     return false
@@ -353,13 +357,44 @@
     return profile.value?.tasks ?? []
   })
 
+  watch(() => {
+    const owner = toolsOwner.value
+    return owner && owner === authStore.user?.id && owner === route.params.userId ? owner : null
+  }, (owner, _previous, onCleanup) => {
+    if (!owner) {
+      return
+    }
+
+    const unregister = registerTrackerTools(async signal => {
+      const { createTaskTools } = await import('@/webmcp/task-tools')
+      return createTaskTools({
+        owner,
+        signal,
+        store: taskStore,
+        confirmDelete(kind, label) {
+          const message = translate(`profile.confirmAgentDelete.${kind}`, { label })
+          return globalThis.confirm(message)
+        },
+      })
+    })
+    if (unregister) {
+      onCleanup(unregister)
+    }
+  }, { flush: 'sync' })
+
   async function loadProfile() {
+    loadId += 1
+    const currentLoad = loadId
+    toolsOwner.value = null
     const userId = route.params.userId as string
     error.value = null
 
     try {
       const response = await fetch(`/api/users/${userId}/profile`)
 
+      if (currentLoad !== loadId) {
+        return
+      }
       if (response.status === 404) {
         error.value = 'not-found'
         return
@@ -375,18 +410,27 @@
         return
       }
 
-      profile.value = await response.json()
-
-      // If own profile, load tasks from taskStore for interactivity
-      if (profile.value?.isOwner) {
-        await taskStore.fetchTasks()
+      const loaded: Profile = await response.json()
+      if (currentLoad !== loadId || loaded.user.id !== route.params.userId) {
+        return
       }
+      if (loaded.isOwner) {
+        if (authStore.user?.id !== userId) {
+          error.value = 'load-error'
+          return
+        }
+        taskStore.loadProfileTasks(loaded.tasks)
+        toolsOwner.value = userId
+      }
+      profile.value = loaded
     } catch {
-      error.value = 'network'
+      if (currentLoad === loadId) {
+        error.value = 'network'
+      }
     }
   }
 
-  onMounted(async () => {
+  async function initialiseProfile() {
     await authStore.fetchMe()
     syncLocaleFromUser()
 
@@ -405,11 +449,22 @@
     }
 
     await loadProfile()
+  }
+
+  onMounted(() => {
+    const ready = initialiseProfile()
+    announceToolLoading(ready)
+    return ready
+  })
+
+  onUnmounted(() => {
+    loadId += 1
   })
 
   // Reload profile when userId changes
-  watch(() => route.params.userId, async () => {
-    await loadProfile()
+  watch(() => route.params.userId, () => {
+    const ready = loadProfile()
+    announceToolLoading(ready)
   })
 
   function goToAddTask() {

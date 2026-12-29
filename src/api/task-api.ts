@@ -1,3 +1,4 @@
+import { HTTPError } from 'ky'
 import { api } from './client'
 import type { Task, CreateTaskData } from '@/models/task'
 
@@ -19,23 +20,36 @@ export function getCurrentDate(): string {
   return date
 }
 
+export interface ProgressEntry {
+  value: number
+  date?: string
+}
+
+export interface TaskRequest {
+  headers: Record<string, string>
+  signal: AbortSignal
+}
+
 // Get all tasks
-export async function getAllTasks(): Promise<Task[]> {
-  return api.get('tasks').json<Task[]>()
+export async function getAllTasks(options?: TaskRequest): Promise<Task[]> {
+  return api.get('tasks', options).json<Task[]>()
 }
 
 // Get single task by ID
-export async function getTaskById(id: string): Promise<Task | undefined> {
+export async function getTaskById(id: string, options?: TaskRequest): Promise<Task | undefined> {
   try {
-    return await api.get(`tasks/${id}`).json<Task>()
-  } catch {
-    return undefined
+    return await api.get(`tasks/${id}`, options).json<Task>()
+  } catch (error) {
+    if (error instanceof HTTPError && error.response.status === 404) {
+      return
+    }
+    throw error
   }
 }
 
 // Create new task
-export async function createTask(data: CreateTaskData): Promise<Task> {
-  return api.post('tasks', { json: data }).json<Task>()
+export async function createTask(data: CreateTaskData, options?: TaskRequest): Promise<Task> {
+  return api.post('tasks', { ...options, json: data }).json<Task>()
 }
 
 function toUpdateTaskPayload(task: Task): UpdateTaskPayload {
@@ -73,14 +87,14 @@ function toUpdateTaskPayload(task: Task): UpdateTaskPayload {
 }
 
 // Update existing task
-export async function updateTask(task: Task): Promise<Task> {
+export async function updateTask(task: Task, options?: TaskRequest): Promise<Task> {
   const taskData = toUpdateTaskPayload(task)
-  return api.put(`tasks/${task.id}`, { json: taskData }).json<Task>()
+  return api.put(`tasks/${task.id}`, { ...options, json: taskData }).json<Task>()
 }
 
 // Delete task
-export async function deleteTask(id: string): Promise<void> {
-  await api.delete(`tasks/${id}`)
+export async function deleteTask(id: string, options?: TaskRequest): Promise<void> {
+  await api.delete(`tasks/${id}`, options)
 }
 
 // Record daily check-in for a task
@@ -93,22 +107,22 @@ export async function recordCheckIn(
 }
 
 // Add single daily completion date
-export async function addDailyCompletion(taskId: string, date: string): Promise<Task> {
-  return api.post(`tasks/${taskId}/daily-completions`, { json: { date } }).json<Task>()
+export async function addDailyCompletion(taskId: string, date: string, options?: TaskRequest): Promise<Task> {
+  return api.post(`tasks/${taskId}/daily-completions`, { ...options, json: { date } }).json<Task>()
 }
 
 // Delete single daily completion date
-export async function deleteDailyCompletion(taskId: string, date: string): Promise<Task> {
+export async function deleteDailyCompletion(taskId: string, date: string, options?: TaskRequest): Promise<Task> {
   const encodedDate = encodeURIComponent(date)
-  return api.delete(`tasks/${taskId}/daily-completions/${encodedDate}`).json<Task>()
+  return api.delete(`tasks/${taskId}/daily-completions/${encodedDate}`, options).json<Task>()
 }
 
 // Add new progress value
-export async function addProgressValue(taskId: string, value: number): Promise<Task> {
-  return api.post(`tasks/${taskId}/completions`, { json: { value } }).json<Task>()
+export async function addProgressValue(taskId: string, entry: ProgressEntry, options?: TaskRequest): Promise<Task> {
+  return api.post(`tasks/${taskId}/completions`, { ...options, json: entry }).json<Task>()
 }
 
 // Delete single progress completion
-export async function deleteProgressCompletion(taskId: string, completionId: number): Promise<Task> {
-  return api.delete(`tasks/${taskId}/completions/${completionId}`).json<Task>()
+export async function deleteProgressCompletion(taskId: string, completionId: number, options?: TaskRequest): Promise<Task> {
+  return api.delete(`tasks/${taskId}/completions/${completionId}`, options).json<Task>()
 }
