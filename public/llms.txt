@@ -8,7 +8,7 @@ Read goals with `list_tasks` and `get_task`. Manage them with `create_task`, `up
 
 Use `add_daily_completion`, `remove_daily_completion` and `set_one_time_completion` for check-ins.
 
-Use `add_progress_value` for one increment. Supply a YYYY-MM-DD date for today or an earlier day (stored at noon UTC). Omitting it records the current UTC time. Check `get_task` before retrying a write. Repeating an increment adds it twice. To remove an entry, pass its ID to `remove_progress_value` as `completionId`.
+Use `add_progress_value` for one increment. Supply a YYYY-MM-DD date for today or an earlier day (stored at noon UTC). Omitting it records the current UTC time. Check `get_task` before retrying a write. Repeating an increment adds it twice. To correct an entry, call `update_progress_value` with `taskId`, `completionId` from `get_task` and at least one of `date` or `value`. The same date rules apply. The value replaces the old amount. Omitted fields stay unchanged. To remove an entry, pass its ID to `remove_progress_value` as `completionId`.
 
 ## Tracker
 

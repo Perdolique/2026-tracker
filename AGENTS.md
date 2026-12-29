@@ -388,6 +388,7 @@ Tables can be found in `worker/db/schema.ts`.
 | POST | `/api/tasks/:id/daily-completions` | Add a single daily completion date |
 | DELETE | `/api/tasks/:taskId/daily-completions/:date` | Delete a single daily completion date |
 | POST | `/api/tasks/:id/completions` | Add one value. An optional `date` (YYYY-MM-DD) sets noon UTC on that day. Future dates are invalid. Omit it to use the current time. |
+| PATCH | `/api/tasks/:taskId/completions/:completionId` | Correct the date, value or both. The entry keeps its ID and any omitted fields. A supplied date follows the POST rules. |
 | DELETE | `/api/tasks/:taskId/completions/:completionId` | Delete a single progress value |
 
 `PUT /api/tasks/:id` must not be used to sync `completedDates` or `completedValues`; use the dedicated completion endpoints instead.

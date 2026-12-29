@@ -174,6 +174,13 @@ export const useTaskStore = defineStore('tasks', () => {
     return saveTask(async () => taskApi.addProgressValue(taskId, entry, options), options, 'Failed to add progress value')
   }
 
+  async function updateProgressValue(
+    update: taskApi.ProgressUpdate,
+    options?: taskApi.TaskRequest,
+  ): Promise<Task | null> {
+    return saveTask(async () => taskApi.updateProgressValue(update, options), options, 'Failed to update progress value')
+  }
+
   async function deleteProgressValueFromTask(taskId: string, completionId: number, options?: taskApi.TaskRequest): Promise<Task | null> {
     return saveTask(async () => taskApi.deleteProgressCompletion(taskId, completionId, options), options, 'Failed to delete progress value')
   }
@@ -203,6 +210,7 @@ export const useTaskStore = defineStore('tasks', () => {
     addDailyCompletionToTask,
     deleteDailyCompletionFromTask,
     addProgressValueToTask,
+    updateProgressValue,
     deleteProgressValueFromTask,
     getTaskById,
     clearError,

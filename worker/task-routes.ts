@@ -16,6 +16,7 @@ import {
   updateTaskSchema,
   checkInSchema,
   addProgressValueSchema,
+  updateProgressValueSchema,
   addDailyCompletionSchema,
 } from './schemas'
 
@@ -296,6 +297,32 @@ taskRoutes.post('/:id/completions', vValidator('json', addProgressValueSchema), 
     return context.json({ error: 'Failed to add value' }, 500)
   }
 
+  return context.json(updated)
+})
+
+taskRoutes.patch('/:taskId/completions/:completionId', vValidator('json', updateProgressValueSchema), async (context) => {
+  const user = context.get('user')
+  if (!user) {
+    return context.json({ error: 'Unauthorized' }, 401)
+  }
+
+  const rawId = context.req.param('completionId')
+  const completionId = Number(rawId)
+  if (!Number.isSafeInteger(completionId) || completionId <= 0 || String(completionId) !== rawId) {
+    return context.json({ error: 'Invalid completion ID' }, 400)
+  }
+
+  const { updateProgressValue } = await import('./db/task-queries')
+  const updated = await updateProgressValue({
+    db: createDatabase(context.env.DB),
+    taskId: context.req.param('taskId'),
+    userId: user.id,
+    completionId,
+    ...context.req.valid('json'),
+  })
+  if (!updated) {
+    return context.json({ error: 'Completion not found' }, 404)
+  }
   return context.json(updated)
 })
 

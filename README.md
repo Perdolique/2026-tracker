@@ -20,6 +20,8 @@ Open [2026 Tracker](https://2026.pepega.app/) over HTTPS and sign in with Twitch
 
 Start with `list_tasks`, then use `get_task` for the full history. For example, call `add_progress_value` with `{"taskId":"<goal UUID>","value":3500,"date":"2026-03-05"}` to add 3,500 steps for 5 March. Use today or an earlier date (UTC). The tracker stores an explicit date at noon UTC. Without a date it uses the current time. Check the history after a connection error. Repeating the call adds the value again.
 
+Use `update_progress_value` with `taskId` and the `completionId` from `get_task` to correct a date, replace a value or do both. The entry keeps its ID and any field you omit.
+
 The tools can create, edit and delete goals and manage check-ins for all three goal types. Close the task editor before asking the agent to make changes. Deletions need confirmation in the tab. Leaving your profile or signing out removes the tools. The public guide contains no account data.
 
 ## Tech Stack

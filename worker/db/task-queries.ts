@@ -1,4 +1,4 @@
-import { eq, and, sql } from 'drizzle-orm'
+import { eq, and, inArray, sql } from 'drizzle-orm'
 import { tasks, dailyCompletions, progressCompletions, type TaskRow, type TaskType } from './schema'
 import type { Task, DailyTask, ProgressTask, OneTimeTask, CreateTaskData } from '../../src/models/task'
 import type { Database } from './queries'
@@ -366,13 +366,38 @@ export async function deleteDailyCompletion({
   return getTaskById(db, taskId, userId)
 }
 
-function refreshProgress(db: Database, taskId: string, userId: string) {
+function refreshProgress(db: Database, { taskId, userId, recalculate = true }: {
+  taskId: string
+  userId: string
+  recalculate?: boolean
+}) {
   const total = sql<number>`(SELECT COALESCE(SUM(${progressCompletions.value}), 0)
     FROM ${progressCompletions} WHERE ${progressCompletions.taskId} = ${taskId})`
   const updatedAt = new Date().toISOString()
   return db.update(tasks)
-    .set({ currentValue: total, updatedAt })
+    .set(recalculate ? { currentValue: total, updatedAt } : { updatedAt })
     .where(and(eq(tasks.id, taskId), eq(tasks.userId, userId), sql`changes() > 0`))
+}
+
+export async function updateProgressValue({
+  db, taskId, userId, completionId, date, value,
+}: {
+  db: Database
+  taskId: string
+  userId: string
+  completionId: number
+  date?: string
+  value?: number
+}): Promise<Task | null> {
+  const ownedTask = db.select({ id: tasks.id }).from(tasks)
+    .where(and(eq(tasks.id, taskId), eq(tasks.userId, userId), eq(tasks.type, 'progress')))
+  const completedDate = date === undefined ? undefined : `${date}T12:00:00.000Z`
+  const update = db.update(progressCompletions)
+    .set({ completedDate, value })
+    .where(and(eq(progressCompletions.id, completionId), inArray(progressCompletions.taskId, ownedTask)))
+  const refresh = refreshProgress(db, { taskId, userId, recalculate: value !== undefined })
+  const [result] = await db.batch([update, refresh])
+  return result.meta.changes > 0 ? getTaskById(db, taskId, userId) : null
 }
 
 /**
@@ -407,7 +432,7 @@ export async function addProgressValue({
     value,
   })
 
-  const refresh = refreshProgress(db, taskId, userId)
+  const refresh = refreshProgress(db, { taskId, userId })
   await db.batch([insert, refresh])
 
   return getTaskById(db, taskId, userId)
@@ -501,7 +526,7 @@ export async function deleteProgressCompletion({
     .delete(progressCompletions)
     .where(and(eq(progressCompletions.id, completionId), eq(progressCompletions.taskId, taskId)))
 
-  const refresh = refreshProgress(db, taskId, userId)
+  const refresh = refreshProgress(db, { taskId, userId })
   const [result] = await db.batch([remove, refresh])
   if (result.meta.changes === 0) {
     return null

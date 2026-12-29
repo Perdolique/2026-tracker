@@ -38,6 +38,22 @@ beforeAll(async () => {
       return HttpResponse.json(task)
     }),
 
+    http.patch('*/api/tasks/:id/completions/:entry', async ({ params, request }) => {
+      const tasks = getMockTasksStorage()
+      const task = tasks.find(item => item.id === params.id)
+      if (task?.type !== 'progress' || request.headers.get('X-Tracker-Owner') !== user.id) {
+        return new HttpResponse(null, { status: 404 })
+      }
+      const entry = task.completedValues.find(item => item.id === Number(params.entry))
+      if (!entry) {
+        return new HttpResponse(null, { status: 404 })
+      }
+      const changes = await request.json()
+      expect(changes).toEqual({ date: '2026-05-28' })
+      entry.date = '2026-05-28T12:00:00.000Z'
+      setMockTasks(tasks)
+      return HttpResponse.json(task)
+    }),
     http.get('*/api/users/slow/profile', async () => {
       delayedVisit.resolve(true)
       await releaseVisit.promise
@@ -78,10 +94,10 @@ it('discovers tools only on the owner profile and revokes existing calls on navi
   expect(tools.size).toBe(0)
 
   await router.push('/user/test-user-1')
-  await expect.poll(() => tools.size).toBe(10)
+  await expect.poll(() => tools.size).toBe(11)
   expect([...tools.keys()].toSorted()).toEqual([
     'add_daily_completion', 'add_progress_value', 'create_task', 'delete_task', 'get_task',
-    'list_tasks', 'remove_daily_completion', 'remove_progress_value', 'set_one_time_completion', 'update_task',
+    'list_tasks', 'remove_daily_completion', 'remove_progress_value', 'set_one_time_completion', 'update_progress_value', 'update_task',
   ])
   const add = tools.get('add_progress_value')
   expect(add).toMatchObject({
@@ -111,10 +127,14 @@ it('discovers tools only on the owner profile and revokes existing calls on navi
     ok: true, data: { completedValues: [{ value: 123, date: '2026-05-29T12:00:00.000Z' }] },
   })
   await expect.element(screen.getByText(/123 \/ 1,?000 steps/u)).toBeVisible()
+  const update = tools.get('update_progress_value')
+  const edit = { taskId: task.id, completionId: 1 }
+  await expect(update?.execute(edit)).resolves.toMatchObject({ ok: false })
+  await expect(update?.execute({ ...edit, date: '2026-05-28' })).resolves.toMatchObject({ ok: true, data: { currentValue: 123 } })
   await screen.getByRole('button', { name: 'Task menu' }).click()
   await screen.getByRole('button', { name: 'Edit', exact: true }).click()
   await screen.getByRole('button', { name: 'Values (1)' }).click()
-  await expect.element(screen.getByText('2026-05-29 12:00 — 123 steps')).toBeVisible()
+  await expect.element(screen.getByText('2026-05-28 12:00 — 123 steps')).toBeVisible()
 
   await expect(add.execute(input)).resolves.toMatchObject({ ok: false })
   await router.push('/user/slow')
@@ -122,7 +142,7 @@ it('discovers tools only on the owner profile and revokes existing calls on navi
   expect(tools.size).toBe(0)
   await expect(add.execute(input)).resolves.toMatchObject({ ok: false })
   await router.push('/user/test-user-1')
-  await expect.poll(() => tools.size).toBe(10)
+  await expect.poll(() => tools.size).toBe(11)
   releaseVisit.resolve(true)
   const refreshedRead = tools.get('get_task')
   await expect(refreshedRead?.execute(lookup)).resolves.toMatchObject({ ok: true })

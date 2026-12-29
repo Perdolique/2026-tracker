@@ -71,6 +71,63 @@ describe('Task routes', () => {
     expect(response.status).toBe(400)
   })
 
+  it('corrects progress in place and keeps omitted fields and other entries', async () => {
+    const { db, cookie, user } = await signIn()
+    const task = await createTask(db, user.id, progress)
+    const path = `/api/tasks/${task.id}/completions`
+    const headers = { cookie, 'Content-Type': 'application/json' }
+    const body = JSON.stringify({ value: 5 })
+    const created = await app.request(path, { method: 'POST', headers, body }, env)
+    const { completedValues: [entry] } = await created.json<ProgressTask>()
+    const second = JSON.stringify({ value: 4 })
+    await app.request(path, { method: 'POST', headers, body: second }, env)
+    const url = `${path}/${entry.id}`
+    const date = '2026-01-03'
+    const corrected = await app.request(url, { method: 'PATCH', headers, body: JSON.stringify({ date }) }, env)
+    const expected = { ...entry, date: '2026-01-03T12:00:00.000Z' }
+    const dated = await corrected.json<ProgressTask>()
+    expect(dated.currentValue).toBe(9)
+    expect(dated.completedValues).toContainEqual(expected)
+
+    const changed = await app.request(url, { method: 'PATCH', headers, body: JSON.stringify({ value: 7 }) }, env)
+    const result = await changed.json<ProgressTask>()
+    expect(result.currentValue).toBe(11)
+    expect(result.completedValues).toHaveLength(2)
+    expect(result.completedValues).toContainEqual({ ...expected, value: 7 })
+  })
+
+  it('rejects invalid patches and entries outside the signed-in task', async () => {
+    const { db, cookie, user } = await signIn()
+    const visitor = await signIn()
+    const task = await createTask(db, user.id, progress)
+    const other = await createTask(db, user.id, progress)
+    const path = `/api/tasks/${task.id}/completions`
+    const headers = { cookie, 'Content-Type': 'application/json' }
+    const body = JSON.stringify({ value: 5 })
+    const created = await app.request(path, { method: 'POST', headers, body }, env)
+    const { completedValues } = await created.json<ProgressTask>()
+    const [{ id }] = completedValues
+    const url = `${path}/${id}`
+    const patch = { method: 'PATCH', headers, body: JSON.stringify({ value: 8, date: '2026-01-01' }) }
+    const malformed = await app.request(`${path}/${id}e0`, patch, env)
+    expect(malformed.status).toBe(400)
+    const foreign = { ...patch, headers: { ...headers, cookie: visitor.cookie } }
+    const denied = await app.request(url, foreign, env)
+    expect(denied.status).toBe(404)
+    const wrong = await app.request(`/api/tasks/${other.id}/completions/${id}`, patch, env)
+    expect(wrong.status).toBe(404)
+    const invalid = [{}, { value: 0 }, { date: '2099-01-01' }, { date: '2026-02-29' }, { value: 8, taskId: other.id }]
+    const requests = invalid.map(async input => app.request(url, { ...patch, body: JSON.stringify(input) }, env))
+    const responses = await Promise.all(requests)
+    expect(responses.map(response => response.status)).toEqual([400, 400, 400, 400, 400])
+    const unchanged = await app.request(`/api/tasks/${task.id}`, { headers }, env)
+    await expect(unchanged.json()).resolves.toMatchObject({ currentValue: 5, completedValues })
+    const changed = await app.request(url, patch, env)
+    await expect(changed.json()).resolves.toMatchObject({
+      currentValue: 8, completedValues: [{ id, value: 8, date: '2026-01-01T12:00:00.000Z' }],
+    })
+  })
+
   it('subtracts a deleted entry only once and keeps the remaining progress', async () => {
     const { db, cookie, user } = await signIn()
     const task = await createTask(db, user.id, progress)

@@ -122,6 +122,18 @@ export async function addProgressValue(taskId: string, entry: ProgressEntry, opt
   return api.post(`tasks/${taskId}/completions`, { ...options, json: entry }).json<Task>()
 }
 
+export interface ProgressUpdate extends Partial<ProgressEntry> {
+  taskId: string
+  completionId: number
+}
+
+export async function updateProgressValue(
+  { taskId, completionId, ...changes }: ProgressUpdate,
+  options?: TaskRequest,
+): Promise<Task> {
+  return api.patch(`tasks/${taskId}/completions/${completionId}`, { ...options, json: changes }).json<Task>()
+}
+
 // Delete single progress completion
 export async function deleteProgressCompletion(taskId: string, completionId: number, options?: TaskRequest): Promise<Task> {
   return api.delete(`tasks/${taskId}/completions/${completionId}`, options).json<Task>()

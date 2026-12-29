@@ -2,6 +2,7 @@ import * as valibot from 'valibot'
 import { toJsonSchema } from '@valibot/to-json-schema'
 import { getAllTasks, getTaskById, type TaskRequest } from '@/api/task-api'
 import { activityDateSchema, calendarDateSchema } from '@/models/calendar-date'
+import { hasProgressChange, progressAmount, progressChanges } from '@/models/progress-update'
 import { getCurrentDate, isTaskCompleted, type Task } from '@/models/task'
 import type { useTaskStore } from '@/stores/task-store'
 import type { TrackerTool } from './registry'
@@ -24,7 +25,7 @@ interface Action<Schema extends valibot.GenericSchema> {
 const taskId = valibot.pipe(valibot.string(), valibot.uuid())
 const title = valibot.pipe(valibot.string(), valibot.trim(), valibot.minLength(1))
 const target = valibot.pipe(valibot.number(), valibot.integer(), valibot.minValue(1))
-const amount = valibot.pipe(valibot.number(), valibot.finite(), valibot.minValue(0.01))
+const completionId = valibot.pipe(valibot.number(), valibot.integer(), valibot.minValue(1), valibot.maxValue(Number.MAX_SAFE_INTEGER))
 const metadata = {
   description: valibot.optional(valibot.pipe(valibot.string(), valibot.maxLength(1000))),
   checkInEnabled: valibot.optional(valibot.boolean()),
@@ -255,7 +256,7 @@ export function createTaskTools(context: ToolContext): TrackerTool[] {
       description: 'Add one positive amount, not a running total. Pass YYYY-MM-DD for today or earlier (stored at noon UTC) or omit date for now. Repeating adds twice. Check get_task before retrying.',
       effect: 'modifies',
       schema: valibot.strictObject({
-        taskId, value: amount, date,
+        taskId, value: progressAmount, date,
       }),
       async run(input, request) {
         const entry = { value: input.value, date: input.date }
@@ -264,11 +265,24 @@ export function createTaskTools(context: ToolContext): TrackerTool[] {
       },
     }),
     tool({
+      name: 'update_progress_value',
+      description: 'Correct one entry by completionId from get_task. Supply date (YYYY-MM-DD, today or earlier at noon UTC), replacement value or both. Omitted fields stay unchanged.',
+      effect: 'modifies',
+      schema: valibot.pipe(
+        valibot.strictObject({ taskId, completionId, ...progressChanges }),
+        valibot.check(input => hasProgressChange(input)),
+      ),
+      async run(input, request) {
+        const updated = await store.updateProgressValue(input, request)
+        return saved(updated)
+      },
+    }),
+    tool({
       name: 'remove_progress_value',
       description: 'Remove one progress entry by its completionId from get_task after confirmation.',
       effect: 'consequential',
       schema: valibot.strictObject({
-        taskId, completionId: valibot.pipe(valibot.number(), valibot.integer(), valibot.minValue(1)),
+        taskId, completionId,
       }),
       async run(input, request) {
         const task = await getTaskById(input.taskId, request)
