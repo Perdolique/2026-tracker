@@ -137,6 +137,7 @@ src/
 ├── __tests__/     # Service worker update tests
 ├── api/           # API client (ky-based)
 ├── components/    # Reusable Vue components
+│   └── __tests__/ # Task menu browser test
 ├── composables/   # Vue composables (useLocale, etc.)
 ├── locales/       # i18n translations (en.ts, ru.ts)
 ├── models/        # Task types and shared validators

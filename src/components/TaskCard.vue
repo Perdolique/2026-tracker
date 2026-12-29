@@ -648,6 +648,7 @@
 
   .dropdown {
     position: absolute;
+    position-anchor: auto;
     inset: unset;
     top: anchor(bottom);
     right: anchor(right);

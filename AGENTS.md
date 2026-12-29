@@ -150,6 +150,7 @@ src/
 ├── __tests__/     # Service worker update tests
 ├── api/           # API client (ky-based)
 ├── components/    # Reusable Vue components
+│   └── __tests__/ # Task menu browser test
 ├── composables/   # Vue composables (useLocale, etc.)
 ├── locales/       # i18n translations (en.ts, ru.ts)
 ├── models/        # Task types and shared validators
@@ -187,6 +188,7 @@ drizzle/           # Generated SQL migrations
 
 ### Browser Test Coverage
 
+- [Task menu](src/components/__tests__/TaskCard.browser.test.ts) checks desktop alignment with the trigger.
 - [Check-in](src/views/__tests__/ControlView.browser.test.ts) covers all three task types, skips and mixed sessions.
 - [Task creation](src/views/__tests__/AddTaskView.browser.test.ts) covers all three task types and checks the title.
 - [WebMCP](src/webmcp/__tests__/profile.browser.test.ts) covers profile access, input checks, dated progress and tool removal.
